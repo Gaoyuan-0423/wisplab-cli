@@ -34,6 +34,12 @@
 .publication-settings {
   grid-template-columns: minmax(0, 1fr) 160px;
 }
+.publication-chart-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
 .publication-add-row {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;

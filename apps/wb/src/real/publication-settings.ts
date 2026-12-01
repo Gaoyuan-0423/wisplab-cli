@@ -22,6 +22,9 @@ export interface PublicationRow {
 }
 export interface PublicationSettings {
   title: string;
+  presentation?: "paper" | "review";
+  chartProtein?: string;
+  chartStyle?: "bars" | "paired";
   widthMm: number;
   rows: PublicationRow[];
   sources: { imageId: string; kind: PublicationSourceKind }[];
@@ -36,6 +39,9 @@ const coordinate = z.number().int().min(0).max(100000);
 export const publicationSchema = z
   .object({
     title: z.string().max(200),
+    presentation: z.enum(["paper", "review"]).optional(),
+    chartProtein: z.string().max(200).optional(),
+    chartStyle: z.enum(["bars", "paired"]).optional(),
     widthMm: z.number().min(80).max(200),
     rows: z
       .array(
