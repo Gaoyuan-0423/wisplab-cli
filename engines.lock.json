@@ -17,7 +17,7 @@
       "bundled": {
         "path": "apps/pathology",
         "upstreamRevision": "79df1346fe222935e79507f8103fc99d028b859e",
-        "tree": "556a00d0d7b845f4489000aae09d24a91ad1672b"
+        "tree": "ee747c0c59e1a5f1ac980ec42834526739e8c557"
       }
     },
     "pcr": {

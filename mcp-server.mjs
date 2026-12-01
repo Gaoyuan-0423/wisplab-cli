@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import * as lib from "./lib.mjs";
 import { runAnalysisJob } from "./runtime-controls.mjs";
+import { validate } from "./schema-validation.mjs";
+import { ifPlanSchema, resolveIfPlan } from "./if-intensity-plan.mjs";
 import { roiManifestSchema } from "./image-review.mjs";
 import { normalizeBiologicalDesign } from "./pcr-groups.mjs";
 import { normalizeExperimentalDesign } from "./pcr-options.mjs";
@@ -38,40 +40,6 @@ function checkedPath(path, roots, kind = "file") {
   if (kind === "file" ? !stat.isFile() : !stat.isDirectory())
     throw new Error(`Expected ${kind} / 路径类型错误：${target}`);
   return target;
-}
-
-// Validate the JSON Schema subset used by this server's fixed tool definitions.
-function validate(value, schema, label = "arguments") {
-  if (schema.anyOf) {
-    for (const option of schema.anyOf) {
-      try { validate(value, option, label); return; } catch {}
-    }
-    throw new Error(`${label}: expected one of ${schema.anyOf.map(option => option.type).join(" | ")}`);
-  }
-  const validType = schema.type === "object" ? isObject(value)
-    : schema.type === "array" ? Array.isArray(value)
-    : schema.type === "integer" ? Number.isInteger(value)
-    : schema.type === "number" ? typeof value === "number" && Number.isFinite(value)
-    : typeof value === schema.type;
-  if (!validType) throw new Error(`${label}: expected ${schema.type}`);
-  if (schema.enum && !schema.enum.includes(value)) throw new Error(`${label}: expected ${schema.enum.join(" | ")}`);
-  if (schema.minimum !== undefined && value < schema.minimum) throw new Error(`${label}: must be >= ${schema.minimum}`);
-  if (schema.exclusiveMinimum !== undefined && value <= schema.exclusiveMinimum) throw new Error(`${label}: must be > ${schema.exclusiveMinimum}`);
-  if (schema.minLength && value.trim().length < schema.minLength) throw new Error(`${label}: must not be empty`);
-  if (schema.type === "array") {
-    if (schema.minItems && value.length < schema.minItems) throw new Error(`${label}: at least ${schema.minItems} item required`);
-    if (schema.maxItems && value.length > schema.maxItems) throw new Error(`${label}: at most ${schema.maxItems} items allowed`);
-    value.forEach((item, i) => validate(item, schema.items, `${label}[${i}]`));
-  }
-  if (schema.type === "object") {
-    for (const key of schema.required ?? []) if (!Object.hasOwn(value, key)) throw new Error(`${label}.${key}: required`);
-    for (const [key, item] of Object.entries(value)) {
-      const child = schema.properties?.[key];
-      if (child) validate(item, child, `${label}.${key}`);
-      else if (schema.additionalProperties === false) throw new Error(`${label}.${key}: unknown argument`);
-      else if (isObject(schema.additionalProperties)) validate(item, schema.additionalProperties, `${label}.${key}`);
-    }
-  }
 }
 
 const runtimeSchema = { type: "object", additionalProperties: false, properties: {
@@ -139,6 +107,12 @@ const tools = [
     },
     call: (a) => engine.runIhc({ runtime: a.runtime, files: a.files ?? [], coloc: false, profile: a.profile ?? "h_dab", controlTif: a.controlTif ?? null,
       roiManifest: a.roiManifest ?? null, mpp: a.mpp ?? null, includeNuclei: a.includeNuclei ?? false, reviewDir: a.reviewDir ?? null }),
+  },
+  {
+    name: "if_quantify",
+    description: "Measure original 8/16-bit IF intensity in 2D TIFF/PNG, background and reviewed nuclei, aggregate fields by well and independent sample. Per-field channel is zero-based. Optional Welch tests and Holm adjustments require confirmed independent samples.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["plan"], properties: { plan: ifPlanSchema, runtime: batchRuntimeSchema } },
+    call: a => engine.runIfIntensity({ plan: a.plan, runtime: a.runtime }),
   },
   {
     name: "if_colocalize",
@@ -239,6 +213,7 @@ export function createMcpHandler({ cfg, engine = lib, notify = () => {} }) {
     runWb: ({ runtime, ...args }) => runAnalysisJob("wb", args, cfg, runtime),
     runPcr: ({ runtime, ...args }) => runAnalysisJob("pcr", args, cfg, runtime),
     previewPcr: ({ runtime, ...args }) => runAnalysisJob("pcr-preview", args, cfg, runtime),
+    runIfIntensity: ({ plan, runtime }) => runAnalysisJob("if-intensity", plan, cfg, runtime),
     runIhc: args => lib.runIhc(args, cfg),
     runVerifyPcr: (dir, runtime) => runAnalysisJob("verify-pcr", { dir }, cfg, runtime),
   };
@@ -277,6 +252,8 @@ export function createMcpHandler({ cfg, engine = lib, notify = () => {} }) {
       input.dir = realpathSync(configured);
       // Scripts must resolve inside the configured directory (no symlink escape).
       for (const script of ["dump_app.ts", "reference_check.py"]) checkedPath(join(input.dir, script), [input.dir]);
+    } else if (tool.name === "if_quantify") {
+      input.plan = resolveIfPlan(input.plan, path => checkedPath(path, roots));
     } else {
       input.files = input.files.map((path) => checkedPath(path, roots));
       if (input.controlTif !== undefined) input.controlTif = checkedPath(input.controlTif, roots);

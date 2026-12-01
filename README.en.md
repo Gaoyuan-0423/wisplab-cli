@@ -11,6 +11,7 @@ WispLab contains four applications for Western blots, pathology and immunofluore
 | `wb` | [blot-workbench](apps/wb/) | PNG/TIFF lane proposals, a specified panel strip, local or rolling-ball background subtraction, dark/light signal, net-signal ratios against a control lane |
 | `ihc` | [pathology-workbench](apps/pathology/) | Whole-image and hash-bound ROI H-DAB/H&E/Masson analysis; positive area, nuclei/H-score, mpp, nucleus export and local PNG/HTML review; H-DAB negative-control calibration |
 | `if` | Same as above | Pearson, thresholded Pearson, Manders M1/M2 and overlays for two selected RGB channels (default R/G) |
+| `if-intensity` | [Raw IF intensity](skills/wisplab-if-intensity/SKILL.md) | Native 8/16-bit target intensity, background, reviewed nuclei and sample-level statistics. The workbench exports sample plots (SVG/PNG), Excel, and editable PPTX figures. |
 | `pcr` | [pcr-workbench](apps/pcr/) | Selectable sheet/header/columns; single-reference normalization (multiple references optional), ΔΔCt/Pfaffl, QC/NTC, explicit paired/unpaired groups and individual 95% intervals |
 | `pcr-preview` | qPCR engine | Parse-only inspection of worksheets, source rows, column mappings and issues |
 | `ihc-annotation-pack` / `ihc-nuclei-validate` | Offline local tools | Original-image annotation packs, resumable drafts, one-to-one nucleus matching and optional independent H-score errors |
@@ -90,7 +91,7 @@ Precedence: `--config <path>` → `WISPLAB_CONFIG` → `wisplab.config.json` in 
 
 `ihc-validate` is a standalone local CLI command and does not read `wisplab.config.json` or `WISPLAB_CONFIG`. Its `ungraded` status means comparison completed, not validation passed.
 
-Five tools are available by default: `wb_quantify`, `ihc_quantify`, `if_colocalize`, `pcr_preview` and `pcr_analyze`. `pcr_verify` executes local scripts and is off by default; enable it with `"verify": { "allowMcp": true, "dir": "<trusted verification directory>" }`. It runs only that configured directory; clients cannot choose the directory. MCP runs Python with `python3 -I` in the verification directory: `PYTHONPATH` and user site-packages are ignored, and the script directory is not automatically added to the module search path. The `verify-pcr` command retains its original Python import behavior and caller working directory. Transport is stdio; IHC/IF calls wait for analysis to finish before returning results. The server supports 2026-07-28 `server/discover` and request metadata, while retaining `initialize` negotiation for older clients.
+Six tools are available by default: `wb_quantify`, `ihc_quantify`, `if_colocalize`, `if_quantify`, `pcr_preview` and `pcr_analyze`. `pcr_verify` executes local scripts and is off by default; enable it with `"verify": { "allowMcp": true, "dir": "<trusted verification directory>" }`. It runs only that configured directory; clients cannot choose the directory. MCP runs Python with `python3 -I` in the verification directory: `PYTHONPATH` and user site-packages are ignored, and the script directory is not automatically added to the module search path. The `verify-pcr` command retains its original Python import behavior and caller working directory. Transport is stdio; IHC/IF calls wait for analysis to finish before returning results. The server supports 2026-07-28 `server/discover` and request metadata, while retaining `initialize` negotiation for older clients.
 
 ```json
 {
@@ -103,7 +104,7 @@ Five tools are available by default: `wb_quantify`, `ihc_quantify`, `if_colocali
 }
 ```
 
-Four optional AI skills are included in [`skills/`](skills/). Installation is covered in [Getting started](GETTING-STARTED.en.md). An AI assistant can translate natural-language requests into commands, but still needs correct reference genes, controls, image channels, and experimental design information.
+Five optional AI skills are included in [`skills/`](skills/). Installation is covered in [Getting started](GETTING-STARTED.en.md). An AI assistant can translate natural-language requests into commands, but still needs correct reference genes, controls, image channels, and experimental design information.
 
 Analysis runs locally. Your AI client may send tool results, prompts, or attached images to its model provider. MCP path restrictions do not control the client's data transfers; manage these through your client settings.
 
@@ -126,8 +127,8 @@ The original README's 2026-10-18 M1/M3/M4 numbers were historical validation rec
 ## Current limits
 
 - WB reports ratios to a specified lane. It does not automatically perform target/loading-control normalization across images. Use original PNG/TIFF files; converting JPEG to TIFF cannot recover information lost through compression.
-- IHC accepts source-pixel rectangular ROI manifests, `--mpp` and `--nuclei`; not all segmentation controls or model selection are exposed. IF remains whole-image and does not support ROI import. Nuclear-intensity H-score is not a universal clinical score; meaningful per-mm² density requires a trustworthy mpp.
-- The pathology engine downsamples images with a side longer than 4096 pixels and converts 16-bit TIFF to 8-bit working pixels. WB has a separate 8/16-bit image workflow.
+- IHC accepts source-pixel rectangular ROI manifests, `--mpp` and `--nuclei`; not all segmentation controls or model selection are exposed. IF colocalization remains whole-image and does not support ROI import. Nuclear-intensity H-score is not a universal clinical score; meaningful per-mm² density requires a trustworthy mpp.
+- The stain and colocalization pipelines downsample images with a side longer than 4096 pixels and convert 16-bit TIFF to 8-bit working pixels. WB has a separate 8/16-bit image workflow.
 - IF selects two distinct RGB channels with options such as `--channels R,B`; the default is R/G. Arbitrary spectral channels and manual thresholds are not exposed. Verify channel meaning in pseudocolor images.
 - qPCR biological designs remain single-file: unpaired Welch or explicit `--paired --pair-ids` complete-pair t-tests. Pairing is never inferred; general repeated-measures models and cross-plate correction are not provided. Individual 95% intervals are unadjusted; p-values separately receive Holm adjustment. Prefer `primaryAnalysis` and never replace a failed group analysis with well-level results. Excel sheets can be selected by name; omission defaults to the first sheet, without merging.
 - Without a design, outputs are descriptive and sample-level p-values are null. Alternatively use the [engine experimental-unit design](docs/qpcr-design.md) for plate/sample/unit/group assignments with a compatible engine; do not combine it with `biologicalDesign`.

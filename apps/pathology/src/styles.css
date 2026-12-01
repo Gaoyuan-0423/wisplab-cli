@@ -668,3 +668,6 @@ html[lang='en'] .local-badge { white-space: normal; }
   html[lang='en'] .scene-compact-label { display: inline; }
   html[lang='en'] .scene-option-copy strong { font-size: 12px; }
 }
+
+.if-task-bar { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; padding:.55rem clamp(12px, 3vw, 36px); border-bottom:1px solid var(--border); background:white; }
+.if-task-bar button[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }

@@ -1,7 +1,8 @@
+import type { IfExperiment } from './core/if-experiment.ts';
 import { connectProjectAdapter } from './project-archive';
 import { analysisSettings, emptySources, exportPathologyProject, importPathologyProject, savedAnalysis, type LocalProject, type ProjectView } from './project-io';
 import { tError, t, useLanguage, setLanguage, withLanguage } from './i18n.ts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { get, set } from 'idb-keyval';
 import { runAnalysis } from './core/analysis-client.ts';
 import { compareGroups } from './core/analysis/statistics.ts';
@@ -41,6 +42,8 @@ import SamplesPanel from './ui/SamplesPanel.tsx';
 import SceneSelector from './ui/SceneSelector.tsx';
 import { sceneForProfile, type AnalysisScene } from './ui/analysis-scenes.ts';
 import UploadPanel from './ui/UploadPanel.tsx';
+
+const IfIntensityWorkspace = lazy(() => import('./ui/IfIntensityWorkspace.tsx'));
 
 const STORAGE_KEY = 'pathology-workbench:project:v1';
 const suiteHost = window.location.hostname.toLowerCase();
@@ -155,7 +158,8 @@ export default function App() {
     if (!loaded) return;
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
-      void set(STORAGE_KEY, { ...project, restoredView: snapshotRef.current?.view });
+      void set(STORAGE_KEY, { ...project, restoredView: snapshotRef.current?.view }).catch(() =>
+        setStatus({ kind: 'error', message: t('本机存储空间不足或不可用，请导出项目副本。') }));
     }, 600);
     return () => window.clearTimeout(saveTimer.current);
   }, [project, loaded, showOverlay, statsMetric, aiModelName, aiUseState]);
@@ -463,10 +467,15 @@ export default function App() {
     selectProfile(nextProfile);
   }
 
+  const intensityReport = useRef<IfExperiment | null>(null);
+  const onIntensityReport = useCallback((report: IfExperiment | null) => { intensityReport.current = report; }, []);
+
   // 程序化 API：控制台/脚本可调用（只读 + 报告导出）
   const reportRef = useRef<{ json: () => unknown } | null>(null);
   reportRef.current = {
     json: () => {
+      if (isColoc && project.ifTask === 'intensity')
+        return { generatedAt: new Date().toISOString(), profile: 'if_intensity', report: intensityReport.current };
       const groups = groupsFromSamples({ samples: project.samples, metric: statsMetric });
       const stats = groups.length >= 2 ? compareGroups(groups) : null;
       const diagnostics = evaluateDiagnostics({ project, result: analysis, qc: analysis?.qc ?? null, statsReport: stats });
@@ -531,7 +540,15 @@ export default function App() {
         </div>
       </header>
       <SceneSelector scene={scene} disabled={switchingDisabled} onChange={selectScene} />
-      <main className="app-main">
+      {isColoc && <nav className="if-task-bar" aria-label={t('免疫荧光分析任务')}>
+        {(['coloc', 'intensity'] as const).map(task => <button key={task} aria-pressed={(project.ifTask ?? 'coloc') === task}
+          onClick={() => setProject(prev => ({ ...prev, ifTask: task }))}>{t(task === 'coloc' ? '双通道共定位' : '荧光强度、统计与排版')}</button>)}
+      </nav>}
+      {isColoc && project.ifTask === 'intensity' ? <Suspense fallback={<p role="status">{language === 'en' ? 'Loading…' : '正在载入…'}</p>}>
+        <IfIntensityWorkspace ifStatsSettings={project.ifStatsSettings} ifFigureSettings={project.ifFigureSettings}
+          onSettings={settings => setProject(prev => ({ ...prev, ...settings }))} onReportChange={onIntensityReport} fields={project.ifFields} currentFile={project.sources?.main}
+          onChange={change => setProject(prev => ({ ...prev, ifFields: change(prev.ifFields ?? []) }))}/>
+      </Suspense> : <main className="app-main">
         <div className="canvas-column">
           <div className="workspace-heading"><div><p className="section-eyebrow">{t("图像工作区")}</p><h2>{t("图像与定量结果")}</h2></div><span className="profile-badge">{t(getStainProfile(project.profileId).label)}</span></div>
           <UploadPanel
@@ -677,7 +694,7 @@ export default function App() {
             onStatus={(message, kind) => setStatus({ kind, message })}
           />
         </aside>
-      </main>
+      </main>}
     </div>
   );
 }

@@ -93,9 +93,11 @@ wisplab ihc-nuclei-validate result.json nuclei-reference.json --match-radius 8
 
 默认整批时限 300000 ms、IHC/IF 单图 120000 ms；用 `--timeout-ms` / `--file-timeout-ms` 调整。CLI 进度写 stderr，Ctrl-C 取消；MCP 仅对提供进度 token 的请求发通知，取消与 ping 保持响应。IHC 单图超时会保留结果并重启处理后续图，整批超时结束未完成项。WB 普通逐图错误可保留其他成功图；强制中断时 WB/qPCR 可能尚无完整 JSON。详见[运行控制](docs/runtime-controls.md)。
 
+原图荧光强度入口是 **病理工作台 → IF 免疫荧光 → 荧光强度、统计与排版**。可按独立样本做统计，导出 Excel、Prism 数据表和可编辑 PPTX。命令行使用 `wisplab if-intensity plan.json`，MCP 使用 `if_quantify`。[清单示例和指标定义](skills/wisplab-if-intensity/SKILL.md)
+
 ## 4. 可选：安装 AI 技能
 
-`skills/` 中包含 WB、IHC、IF 和 qPCR 四个技能。先查看内容，再按客户端的技能目录规则安装。使用 `~/.agents/skills/` 的客户端可运行：
+`skills/` 中包含 WB、IHC、IF 共定位、IF 强度和 qPCR 五个技能。先查看内容，再按客户端的技能目录规则安装。使用 `~/.agents/skills/` 的客户端可运行：
 
 ```sh
 mkdir -p ~/.agents/skills
@@ -125,7 +127,7 @@ AI 必须使用实际输出，不应自行编造缺少的对照、内参、数�
 }
 ```
 
-不同客户端配置格式可能不同；要点是用 Node 启动 `mcp-server.mjs` 并传入配置绝对路径。客户端应列出五个工具：`wb_quantify`、`ihc_quantify`、`if_colocalize`、`pcr_preview`、`pcr_analyze`。`pcr_verify` 默认不开放；它会执行验证脚本，普通分析不需要。确需使用时，在配置中加入 `"verify": { "allowMcp": true, "dir": "<可信验证材料目录>" }`。
+不同客户端配置格式可能不同；要点是用 Node 启动 `mcp-server.mjs` 并传入配置绝对路径。客户端应列出六个工具：`wb_quantify`、`ihc_quantify`、`if_colocalize`、`if_quantify`、`pcr_preview`、`pcr_analyze`。`pcr_verify` 默认不开放；它会执行验证脚本，普通分析不需要。确需使用时，在配置中加入 `"verify": { "allowMcp": true, "dir": "<可信验证材料目录>" }`。
 
 计算在本机执行，但 AI 客户端可能向模型服务发送提示词、结果或附件；本桥接程序的路径检查不决定这些传输行为。
 

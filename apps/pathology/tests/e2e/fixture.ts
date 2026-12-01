@@ -191,3 +191,28 @@ export function createSyntheticColocPng(width = 400, height = 300): { buffer: Bu
   ]);
   return { buffer };
 }
+
+/** Independent 16-bit RGB fixture. Target is green and the six separated nuclei are blue. */
+export function syntheticIfField(index: number) {
+  const width = 150, height = 100;
+  const stride = 1 + width * 6;
+  const raw = Buffer.alloc(height * stride);
+  const centres = [[28, 29], [71, 23], [118, 33], [39, 70], [85, 68], [127, 74]];
+  const peak = [18000, 20400, 16400, 32000, 35500, 29500][index];
+  let total = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    let green = 450 + index * 12, blue = 0;
+    for (const [cx, cy] of centres) {
+      const dx = x - cx - index % 3, dy = y - cy;
+      const distance = (dx / 14) ** 2 + (dy / 9) ** 2;
+      if (distance < 4) green += Math.round(peak * Math.exp(-1.5 * distance));
+      if (dx * dx + dy * dy < 36) blue = 45000;
+    }
+    const k = y * stride + 1 + x * 6;
+    raw.writeUInt16BE(green, k + 2); raw.writeUInt16BE(blue, k + 4); total += green;
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width); ihdr.writeUInt32BE(height, 4); ihdr[8] = 16; ihdr[9] = 2;
+  const buffer = Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  return { buffer, mean: total / (width * height), background: 450 + index * 12 };
+}

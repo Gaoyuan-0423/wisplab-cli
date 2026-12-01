@@ -27,7 +27,8 @@ export function runWorker({ operation, args, cfg, runtime = {}, onEvent = () => 
   if (controls.signal?.aborted) return Promise.reject(cancellationError());
   return new Promise((resolve, reject) => {
     const workspace = mkdtempSync(join(tmpdir(), 'wisplab-job-'));
-    const child = spawn(process.execPath, [fileURLToPath(new URL('./runtime-worker.mjs', import.meta.url))], {
+    const nodeArgs = operation === 'if-intensity' ? ['--experimental-strip-types'] : [];
+    const child = spawn(process.execPath, [...nodeArgs, fileURLToPath(new URL('./runtime-worker.mjs', import.meta.url))], {
       env: { ...process.env, TMPDIR: workspace, TEMP: workspace, TMP: workspace },
       detached: process.platform !== 'win32', serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     });

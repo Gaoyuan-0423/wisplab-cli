@@ -4,7 +4,7 @@ import type { AnalysisScene } from './analysis-scenes.ts';
 const SCENES: { id: AnalysisScene; label: string; description: string; symbol: string }[] = [
   { id: 'ihc', label: 'IHC 免疫组化', description: 'H-DAB · 阳性面积与细胞核', symbol: 'IHC' },
   { id: 'stain', label: '常规与特殊染色', description: 'H&E / Masson · 染色面积与光密度', symbol: 'STAIN' },
-  { id: 'if', label: 'IF 免疫荧光', description: 'RGB 双通道 · 共定位分析', symbol: 'IF' },
+  { id: 'if', label: 'IF 免疫荧光', description: '双通道共定位 · 原图荧光强度', symbol: 'IF' },
 ];
 
 interface SceneSelectorProps {

@@ -1,3 +1,4 @@
+import { newIfField } from './core/if-workflow';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createEmptyProject, type AnalysisResult, type RoiMetrics } from './core/types';
@@ -30,6 +31,23 @@ async function mutate(blob: Blob, change: (state: any) => void): Promise<Blob> {
   return new Blob([Uint8Array.from(zipSync(entries)).buffer]);
 }
 describe('Pathology project package', () => {
+  it('round-trips the original sources, reviewed count and background regions for IF intensity', async () => {
+    const project = fixture();
+    const field = newIfField(project.sources!.main!, 'F01', 0, 'field-1');
+    project.ifTask = 'intensity';
+    project.ifStatsSettings = { metric: 'perNucleus', confirmedDesign: null };
+    project.ifFigureSettings = { selection: { 'field-1': true }, crops: { 'field-1': { x: 0, y: 0, width: 2, height: 1 } }, white:'80', withChart:false };
+    project.ifFields = [{ ...field, nuclearMode: 'file', nuclearFile: new File(['nuclear plane'], 'nuclei.tif'),
+      nuclearChannel: 0, countReviewed: true, background: [{ x: 0, y: 0, width: 2, height: 1 }], group: 'A', sample: '001', well: 'W1' }];
+    const { blob } = await exportPathologyProject(project, view, null);
+    const { project: restored } = await importPathologyProject(blob);
+    expect(restored.ifTask).toBe('intensity');
+    expect(restored.ifStatsSettings).toEqual(project.ifStatsSettings);
+    expect(restored.ifFigureSettings).toEqual(project.ifFigureSettings);
+    expect(restored.ifFields![0]).toMatchObject({ fieldId: 'F01', sample: '001', countReviewed: true, background: project.ifFields[0].background });
+    expect(restored.ifFields![0].file).toBe(restored.sources!.main);
+    expect(await restored.ifFields![0].nuclearFile!.text()).toBe('nuclear plane');
+  });
   it('round-trips exact working pixels, 16-bit originals, control, ROI, settings and sample contexts', async () => {
     const project = fixture(); const exported = await exportPathologyProject(project, view, null);
     expect(exported.completeness).toEqual([]);

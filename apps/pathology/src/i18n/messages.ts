@@ -1,5 +1,10 @@
 /** Explicit presentation messages. Chinese remains the stored/core value. */
 export const messages: Record<string, string> = {
+  '双通道共定位 · 原图荧光强度': 'Colocalization · source-image intensity',
+  '本机存储空间不足或不可用，请导出项目副本。': 'Local storage is full or unavailable. Export a project copy.',
+  '免疫荧光分析任务': 'Immunofluorescence analysis',
+  '荧光强度、统计与排版': 'Intensity, statistics and figures',
+
   '请等待当前导入或批处理完成': 'Wait for the current import or batch analysis to finish',
   '打开此版本会替换当前工作内容，是否继续？': 'Opening this version replaces the current workspace. Continue?',
   '已取消打开项目': 'Opening the project was cancelled',
