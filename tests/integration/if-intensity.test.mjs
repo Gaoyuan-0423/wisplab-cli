@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createMcpHandler } from '../../mcp-server.mjs';
 import { loadConfig } from '../../lib.mjs';
+import { assertVerifiedEngine } from './verified-engine.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -27,7 +28,9 @@ test('the IF command and MCP tool measure native pixels and reproduce one indepe
   const dir = mkdtempSync(join(tmpdir(),'wisplab-if-raw-'));
   t.after(() => rmSync(dir, { recursive:true, force:true }));
   const configPath = join(dir,'config.json');
-  writeFileSync(configPath, JSON.stringify({ repos:{ ihc:join(root,'apps','pathology') }, allowPaths:[dir] }));
+  const enginePath = loadConfig().repos.ihc;
+  const engine = assertVerifiedEngine('ihc', enginePath);
+  writeFileSync(configPath, JSON.stringify({ repos: { ihc: enginePath }, allowPaths: [dir] }));
   const pixels = [1000, 4000, 10000, 65000];
   const path = join(dir, 'raw.tif');
   writeFileSync(path, targetTiff(pixels));
@@ -36,6 +39,18 @@ test('the IF command and MCP tool measure native pixels and reproduce one indepe
   const plan = { fields:[{ ...field, focusBatch:'same acquisition', focusReview:'suspect' }], metric:'perNucleus' };
   writeFileSync(join(dir,'plan.json'), JSON.stringify(plan));
   const cli = spawnSync(process.execPath, [join(root,'cli.mjs'),'if-intensity',join(dir,'plan.json'),'--config',configPath], { encoding:'utf8' });
+  const handle = createMcpHandler({ cfg:loadConfig(configPath) });
+  const reply = await handle({ jsonrpc:'2.0', id:1, method:'tools/call', params:{ name:'if_quantify',
+    arguments:{ plan:{ ...plan, fields:[{ ...plan.fields[0], file:path }] } },
+    _meta:{ 'io.modelcontextprotocol/protocolVersion':'2026-07-28', 'io.modelcontextprotocol/clientCapabilities':{} } } });
+  // The separately locked historical checkout predates this feature.
+  if (!engine.modulePath && !existsSync(join(enginePath, 'src/core/if-intensity.ts'))) {
+    assert.notEqual(cli.status, 0);
+    assert.match(cli.stderr, /lacks raw IF intensity support/);
+    assert.equal(reply.result.isError, true);
+    assert.match(reply.result.content[0].text, /lacks raw IF intensity support/);
+    return;
+  }
   assert.equal(cli.status,0,cli.stderr);
   const result = JSON.parse(cli.stdout);
   assert.equal(result.fields[0].values.rawIntegrated,80000);
@@ -44,10 +59,6 @@ test('the IF command and MCP tool measure native pixels and reproduce one indepe
   assert.equal(result.fields[0].details.focusBatch,'same acquisition');
   assert.equal(result.fields[0].details.focusReview,'suspect');
   assert.equal(result.provenance.status,'success');
-  const handle = createMcpHandler({ cfg:loadConfig(configPath) });
-  const reply = await handle({ jsonrpc:'2.0', id:1, method:'tools/call', params:{ name:'if_quantify',
-    arguments:{ plan:{ ...plan, fields:[{ ...plan.fields[0], file:path }] } },
-    _meta:{ 'io.modelcontextprotocol/protocolVersion':'2026-07-28', 'io.modelcontextprotocol/clientCapabilities':{} } } });
   assert.equal(reply.result.isError,false,reply.result.content[0].text);
   assert.deepEqual(JSON.parse(reply.result.content[0].text).fields, result.fields);
   assert.deepEqual(readFileSync(path),targetTiff(pixels));

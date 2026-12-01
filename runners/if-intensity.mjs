@@ -7,7 +7,17 @@ import { CLI_DIR } from '../lib.mjs';
 
 export async function runIfIntensity(plan, cfg) {
   const root = cfg.repos.ihc;
-  const loadCore = name => import(pathToFileURL(join(root, 'src/core', name + '.ts')).href);
+  const loadCore = async name => {
+    const url = pathToFileURL(join(root, 'src/core', name + '.ts')).href;
+    try {
+      return await import(url);
+    } catch (error) {
+      if (error.code === 'ERR_MODULE_NOT_FOUND' && error.url === url) {
+        throw new Error('当前病理引擎缺少原图荧光强度模块，请使用随附引擎 / Configured pathology engine lacks raw IF intensity support. Use the bundled pathology engine.');
+      }
+      throw error;
+    }
+  };
   const paths = [...new Set(plan.fields.flatMap(f => f.nuclearFile ? [f.file, f.nuclearFile] : [f.file]))];
   const { independentSamples = false, metric = 'rawMean' } = plan;
   return trackAnalysis({ analysis: 'if-intensity', engineDir: root, bridgeDir: CLI_DIR, parameters: plan,
