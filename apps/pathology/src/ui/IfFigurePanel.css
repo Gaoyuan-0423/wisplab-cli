@@ -1,0 +1,14 @@
+.if-fig { min-width: 0; }
+.if-fig-fields { max-height: 15rem; overflow: auto; }
+.if-fig-fields > div, .if-fig-fields label, .if-fig-nav, .if-fig-editor-foot, .if-fig-settings, .if-fig-actions { display: flex; align-items: center; gap: .5rem; }
+.if-fig-fields > div { justify-content: space-between; padding: .25rem 0; }
+.if-fig-fields label { min-width: 0; overflow-wrap: anywhere; }
+.if-fig-fields button { flex: none; }
+.if-fig-actions, .if-fig-settings, .if-fig-editor-foot { flex-wrap: wrap; margin-top: .7rem; }
+.if-fig-settings input[type=number] { width: 5rem; }
+.if-fig-editor { margin-top: .6rem; padding: .6rem; border: 1px solid #c5cdd2; border-radius: .4rem; }
+.if-fig-editor svg { width: auto; height: auto; display: block; max-width: min(100%, 420px); max-height: 310px; cursor: crosshair; touch-action: none; }
+.if-fig-editor label { display: block; margin-top: .5rem; }
+.if-fig-editor input { max-width: 9rem; }
+.if-fig-preview { display: block; width: 100%; margin-top: .7rem; border: 1px solid #c5cdd2; background: white; }
+.if-fig-nav { justify-content: center; margin-top: .65rem; }

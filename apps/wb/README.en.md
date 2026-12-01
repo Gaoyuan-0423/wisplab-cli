@@ -38,6 +38,8 @@ Testing is off by default. When explicitly enabled for a confirmed two-condition
 
 The demonstration contains **8 synthetic images, 2 batches, a target and reference at 2 exposures, and the same 6 samples representing 6 experimental units across batches**. Repeated exposures or loading do not increase independent sample count. See [demo boundaries](docs/demo-boundary.md).
 
+In the real WB workspace, **Figure and source data** can place multiple target and reference strips beside the corresponding quantification charts for multiple target proteins. Export manuscript or source-annotated review layouts as SVG, PNG, or editable PowerPoint.
+
 ## Guides and first use
 
 In the development version, select **User guide / 使用教程** in the sidebar to open the standalone `#guide` page. It follows the top-right **EN / 中文** language switch. You can also append `#guide` to the local app URL. The published `0.1` site does not yet include this new entry; use the repository guides:
@@ -51,7 +53,7 @@ Download the [example project](public/examples/example.wbproj.zip), [expected re
 
 ## Not implemented
 
-Arbitrary instrument formats, reliable unattended analysis, technical-replicate aggregation, automatic cross-membrane calibration, ANOVA/nonparametric/multiple-comparison workflows, publication figure composition, immunofluorescence within WB, and Wisp Science integration remain future work. Automatic proposals are local heuristics requiring human review.
+Arbitrary instrument formats, reliable unattended analysis, technical-replicate aggregation, automatic cross-membrane calibration, ANOVA/nonparametric/multiple-comparison workflows, immunofluorescence within WB, and Wisp Science integration remain future work. Automatic proposals are local heuristics requiring human review.
 
 See the [architecture and roadmap](docs/architecture.md) and [batch automation design](https://github.com/Gaoyuan-0423/blot-workbench/blob/codex/configurable-vision-api/docs/automation-design.md). The design document distinguishes the new local preview from planned vision-assisted and complex-design behavior.
 

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 /** wisplab CLI — 参数解析 + 调 lib.mjs（与 mcp-server.mjs 共用同一份引擎调度）。 */
+import { validate } from "./schema-validation.mjs";
+import { ifPlanSchema, resolveIfPlan } from "./if-intensity-plan.mjs";
 import { createHash } from "node:crypto";
 import { compareNucleiReference } from "./ihc-nuclei-validation.mjs";
 import { createAnnotationPack } from "./ihc-annotation-pack.mjs";
@@ -24,6 +26,7 @@ const HELP = `wisplab — WispLab 三引擎无头定量（与 MCP server 共用�
   wisplab ihc-annotation-pack <result.json> --images-root DIR --output-dir DIR
   wisplab ihc-nuclei-validate <result.json> <reference.json> --match-radius PX
   wisplab if  <图...> [--channels R,G] [--review-dir 已存在目录] IF 双通道共定位
+  wisplab if-intensity <plan.json>  原图强度、按核归一化与样本级统计 / Raw fluorescence intensity and sample statistics
   wisplab pcr <表...>  [--ref GAPDH] [--control C1,C2] [--eff "T=92;GAPDH=99"]
                        [--sheet 名称] [--header-row N] [--columns '{"sample":1,"target":2,"cq":3}']
                        [--min-cq N] [--max-cq N] [--abs-dev N] [--z-score N] [--rep-sd N]
@@ -77,12 +80,12 @@ try {
       pcr: ["timeout-ms", "ref", "control", "eff", "min-cq", "max-cq", "abs-dev", "z-score", "rep-sd", "qc-mode", "exclude-rows", "groups", "control-group", "sheet", "header-row", "columns", "paired", "pair-ids"],
       "pcr-preview": ["timeout-ms", "sheet", "header-row", "columns"],
       ihc: ["timeout-ms", "file-timeout-ms", "profile", "control-tif", "coloc", "roi-manifest", "channels", "mpp", "nuclei", "review-dir"], if: ["timeout-ms", "file-timeout-ms", "channels", "review-dir"],
-      blotlens: [], grade: [], "verify-pcr": [], doctor: ["strict"], "ihc-validate": [], "ihc-annotation-pack": ["images-root", "output-dir"], "ihc-nuclei-validate": ["match-radius"],
+      "if-intensity": ["timeout-ms"], blotlens: [], grade: [], "verify-pcr": [], doctor: ["strict"], "ihc-validate": [], "ihc-annotation-pack": ["images-root", "output-dir"], "ihc-nuclei-validate": ["match-radius"],
     };
     if (!allowed[cmd]) throw new Error(`未知命令 / Unknown command: ${cmd}`);
     for (const key of Object.keys(opts)) if (key !== "config" && !allowed[cmd].includes(key)) throw new Error(`--${key}: unsupported for ${cmd}`);
     if (!["ihc-validate", "ihc-annotation-pack", "ihc-nuclei-validate"].includes(cmd)) config(opts.config);
-    const runtime = ["wb", "pcr", "pcr-preview", "ihc", "if"].includes(cmd) ? normalizeRuntime({
+    const runtime = ["wb", "pcr", "pcr-preview", "ihc", "if", "if-intensity"].includes(cmd) ? normalizeRuntime({
       ...(opts["timeout-ms"] !== undefined ? { timeoutMs: Number(opts["timeout-ms"]) } : {}),
       ...(opts["file-timeout-ms"] !== undefined ? { fileTimeoutMs: Number(opts["file-timeout-ms"]) } : {}),
       onProgress: ({ progress, total, message }) => console.error(`wisplab: ${progress}/${total ?? "?"} ${message}`),
@@ -179,6 +182,12 @@ try {
         qcMode: opts["qc-mode"] ?? "report",
         excludeRows: opts["exclude-rows"] === undefined ? [] : opts["exclude-rows"].split(",").map(Number),
       }, config(), runtime));
+    } else if (cmd === "if-intensity") {
+      if (files.length !== 1) throw Error("Usage: wisplab if-intensity <plan.json>");
+      const plan = JSON.parse(readFileSync(files[0], "utf8"));
+      validate(plan, ifPlanSchema, "plan");
+      const normalized = resolveIfPlan(plan, path => resolve(dirname(files[0]), path));
+      emitAnalysis(await runAnalysisJob("if-intensity", normalized, config(), runtime));
     } else if (cmd === "ihc" || cmd === "if") {
       if (!files.length) throw new Error(`${cmd}：至少一个图像文件`);
       const coloc = cmd === "if" || Boolean(opts.coloc);

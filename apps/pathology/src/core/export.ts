@@ -1,3 +1,4 @@
+import { summarizeSpecimens } from './specimen-summary.ts';
 import { t } from '../i18n.ts';
 /**
  * 导出：Excel（多工作表）/ CSV / 图表 SVG·PNG / 叠加层 PNG / Methods 文本。
@@ -42,6 +43,7 @@ export function buildWorkbook(
   report: GroupStatsReport | null,
   project: ProjectState,
   result: AnalysisResult | null,
+  metric: MetricKey = 'positiveFraction',
 ): XLSX.WorkBook {
   const book = XLSX.utils.book_new();
 
@@ -63,8 +65,18 @@ export function buildWorkbook(
       sample.metrics.densityPerMm2 === null ? null : round4(sample.metrics.densityPerMm2),
     ]),
   ];
+  if (project.sampleUnitMode === 'specimen' || samples.some(s => s.specimenId)) {
+    metricsAoa[0].push(t('生物样本编号'));
+    samples.forEach((s, i) => metricsAoa[i + 1].push(s.specimenId ?? ''));
+  }
   XLSX.utils.book_append_sheet(book, aoaToSheet(metricsAoa), t('样本指标'));
 
+  if (project.sampleUnitMode === 'specimen') {
+    const summary = summarizeSpecimens(samples, metric);
+    const rows = [[t('生物样本编号'), t('分组'), t('有效视野数'), t(METRIC_LABELS[metric])],
+      ...summary.specimens.map(s => [s.specimenId, s.group, s.fields, s.mean])];
+    XLSX.utils.book_append_sheet(book, aoaToSheet(rows), t('按生物样本汇总'));
+  }
   if (report) {
     const statsAoa: (string | number | null)[][] = [
       [t('检验'), t('统计量'), 'df1', 'df2', 'p', t('校正p'), t('显著性')],
@@ -138,7 +150,9 @@ export function buildWorkbook(
       [t('核面积门控 (px)'), `${project.segmentation.minAreaPx}–${project.segmentation.maxAreaPx}`],
       [t('最小圆度'), project.segmentation.minCircularity],
       ['μm/px', project.calibration.mpp ?? t('未标定')],
-      [t('样本数'), samples.length],
+      [t('视野条目数'), samples.length],
+      [t('统计单位'), t(project.sampleUnitMode === 'specimen' ? '独立生物样本' : '每张图像（各图独立）')],
+      ...(project.sampleUnitMode === 'specimen' ? [[t('有值的独立样本数'), summarizeSpecimens(samples, metric).specimens.length]] : []),
     ]),
     t('项目信息'),
   );
@@ -164,8 +178,9 @@ export function exportWorkbook(
   report: GroupStatsReport | null,
   project: ProjectState,
   result: AnalysisResult | null,
+  metric: MetricKey = 'positiveFraction',
 ): void {
-  const book = buildWorkbook(samples, report, project, result);
+  const book = buildWorkbook(samples, report, project, result, metric);
   const buffer = XLSX.write(book, { bookType: 'xlsx', type: 'array' });
   downloadBlob(
     new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
@@ -178,7 +193,8 @@ function csvEscape(value: string): string {
 }
 
 export function metricsCsv(samples: SampleRecord[]): string {
-  const header = t('样本,分组,图像,阳性面积,阳性核,总核,标注指数,H-score,IOD,平均OD');
+  const ids = samples.some(s => s.specimenId);
+  const header = t('样本,分组,图像,阳性面积,阳性核,总核,标注指数,H-score,IOD,平均OD') + (ids ? ',' + t('生物样本编号') : '');
   const rows = samples.map((sample) =>
     [
       sample.name,
@@ -191,6 +207,7 @@ export function metricsCsv(samples: SampleRecord[]): string {
       sample.metrics.hScore?.toFixed(4) ?? '',
       sample.metrics.integratedOpticalDensity,
       sample.metrics.meanOpticalDensity ?? '',
+      ...(ids ? [sample.specimenId ?? ''] : []),
     ]
       .map((cell) => csvEscape(String(cell)))
       .join(','),

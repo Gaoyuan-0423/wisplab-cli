@@ -4,9 +4,10 @@ import type { AnalysisRow } from '../core/analysis';
 import { isFlagged, isNtcRow, isStandardRow, NTC_CONTAMINATION_CQ } from '../core/analysis';
 import { collectStandardPoints, fitStandardCurve, type StandardCurve } from '../core/standard';
 import type { MeltTableState } from '../core/melt';
-import { detectPlateLayout, parseWell } from '../core/plate';
+import { parseWell, wellName } from '../core/plate';
 import type { AnalysisConfig, NtcReportEntry, QcFlags, QcSettings } from '../core/types';
-import PlateView, { type PlateCell, type PlateGrid } from './PlateView';
+import PlateView from './PlateView';
+import { buildPlateGrids } from './plate-readings';
 import MeltTableCard from './MeltTableCard';
 import ExperimentalDesignPanel from './ExperimentalDesignPanel';
 
@@ -37,31 +38,7 @@ export default function ConfigPanel({ rows, flags, config, onConfig, excluded, o
   const genes = useMemo(() => [...new Set(rows.map((r) => r.target).filter(Boolean))].sort(), [rows]);
   const ntcCount = rows.length - nonNtcRows.length;
 
-  const plates = useMemo<PlateGrid[]>(() => {
-    const byPlate = new Map<string, AnalysisRow[]>();
-    for (const r of rows) {
-      const key = r.plate || '';
-      byPlate.set(key, [...(byPlate.get(key) ?? []), r]);
-    }
-    const out: PlateGrid[] = [];
-    for (const [name, prows] of byPlate) {
-      const layout = detectPlateLayout(prows.map((r) => r.well).filter(Boolean));
-      if (!layout) continue;
-      const cells = new Map<string, PlateCell>();
-      for (const r of prows) {
-        if (!parseWell(r.well)) continue;
-        cells.set(wellKey(r.well), {
-          sample: r.sample,
-          target: r.target,
-          excluded: excluded[r.id] ?? false,
-          flagged: isFlagged(flags, r.id),
-          isNtc: isNtcRow(r),
-        });
-      }
-      out.push({ name, layout, cells });
-    }
-    return out;
-  }, [rows, excluded, flags]);
+  const plates = useMemo(() => buildPlateGrids(rows, flags), [rows, flags]);
 
   // 标准曲线拟合：每基因独立计算，点「应用」写入该基因效率（Pfaffl）
   const stdFits = useMemo<{ gene: string; curve: StandardCurve; applied: boolean; points: number }[]>(() => {
@@ -120,7 +97,7 @@ export default function ConfigPanel({ rows, flags, config, onConfig, excluded, o
 
   function toggleWell(plateName: string, well: string) {
     const ids = rows
-      .filter((r) => (r.plate || '') === plateName && normalizeWell(r.well) === well)
+      .filter((r) => (r.plate || '') === plateName && wellKey(r.well) === well)
       .map((r) => r.id);
     const anyIncluded = ids.some((id) => !excluded[id]);
     const next = { ...excluded };
@@ -157,7 +134,7 @@ export default function ConfigPanel({ rows, flags, config, onConfig, excluded, o
         <div className="card">
           <h2>
             {t('孔板布局（{0}）', [plates.length > 1 ? t(`${plates.length} 块板合并分析`) : plates[0].layout.kind === '384' ? t('384孔') : plates[0].layout.kind === '96' ? t('96孔') : t('自定义孔')])}
-            <span className="hint">{t("点击孔位可剔除 / 恢复整组复孔")}</span>
+
           </h2>
           <PlateView plates={plates} onToggle={toggleWell} />
         </div>
@@ -378,20 +355,5 @@ export default function ConfigPanel({ rows, flags, config, onConfig, excluded, o
 function wellKey(well: string): string {
   const p = parseWell(well);
   if (!p) return well.trim().toUpperCase();
-  return wellNameOf(p.row, p.col);
-}
-
-function normalizeWell(well: string): string {
-  return wellKey(well);
-}
-
-function wellNameOf(row: number, col: number): string {
-  let r = row + 1;
-  let letters = '';
-  while (r > 0) {
-    const rem = (r - 1) % 26;
-    letters = String.fromCharCode(65 + rem) + letters;
-    r = Math.floor((r - 1) / 26);
-  }
-  return `${letters}${col + 1}`;
+  return wellName(p.row, p.col);
 }

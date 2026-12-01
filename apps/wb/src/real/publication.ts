@@ -18,9 +18,18 @@ import {
 } from "./publication-settings";
 import { ROLLING_BALL_ALGORITHM } from "./rolling-ball";
 
+import {
+  selectedChartData,
+  type publicationChartData,
+  readPublicationChart,
+} from "./publication-chart";
+export { eligiblePublicationChartProteins } from "./publication-chart";
+
 export const PUBLICATION_CANVAS_WIDTH_PX = 1000;
 export const PUBLICATION_IMAGE_WIDTH_PX = 660;
 const IMAGE_X = 210;
+const CHART_BAND_X = 154;
+const CHART_BAND_WIDTH = 366;
 const MARGIN = 24;
 type Language = "zh" | "en";
 
@@ -70,6 +79,7 @@ export function defaultPublication(project: RealProject): PublicationSettings {
   return {
     title: project.name.slice(0, 200),
     widthMm: 180,
+    presentation: "paper",
     rows: [],
     sources: project.images.map((image) => ({
       imageId: image.id,
@@ -134,11 +144,24 @@ function validCrop(crop: Rect, width: number, height: number): boolean {
   );
 }
 
+/** Scale the whole crop isotropically. Very tall originals are fitted without truncating source pixels. */
+function imageGeometry(settings: PublicationSettings, row: PublicationRow) {
+  const withChart = !!settings.chartProtein;
+  const boxX = withChart ? CHART_BAND_X : IMAGE_X;
+  const boxWidth = withChart ? CHART_BAND_WIDTH : PUBLICATION_IMAGE_WIDTH_PX;
+  const width = Math.min(boxWidth, (265 * row.crop.width) / row.crop.height);
+  return {
+    x: boxX + (boxWidth - width) / 2,
+    width,
+    height: (width * row.crop.height) / row.crop.width,
+  };
+}
+
 /** DPI follows source pixels and the printed image width, never a TIFF tag. */
 function effectiveDpi(settings: PublicationSettings, row: PublicationRow) {
   return (
     row.crop.width /
-    ((settings.widthMm * PUBLICATION_IMAGE_WIDTH_PX) /
+    ((settings.widthMm * imageGeometry(settings, row).width) /
       PUBLICATION_CANVAS_WIDTH_PX /
       25.4)
   );
@@ -172,6 +195,15 @@ export function publicationPreflight(
       "图版设置无效；请检查宽度、重复记录、原图引用和裁剪边界。",
       "Invalid publication settings. Check width, duplicate entries, original references, and crop bounds.",
     );
+  }
+  for (const { protein, compatible } of selectedChartData(project, settings)) {
+    if (!compatible)
+      add(
+        "CHART_TARGET_MISMATCH",
+        "error",
+        `${protein} 须对应图版中实际纳入统计的目标条带。请检查原图、裁剪和统计数据。`,
+        `The selected statistics for ${protein} must correspond to measured target bands. Check the source, crop, and included observations.`,
+      );
   }
   if (!settings.title.trim())
     add(
@@ -307,15 +339,48 @@ export function publicationPreflight(
 }
 
 const previewCache = new WeakMap<Uint8Array, string>();
-function previewUrl(image: RealImage): string {
-  const cached = previewCache.get(image.bytes);
+// Retain only the most recent crop for a source while the user edits its geometry.
+const cropPreviewCache = new WeakMap<
+  Uint8Array,
+  { key: string; url: string }
+>();
+function previewUrl(image: RealImage, crop?: Rect): string {
+  const original = imageRaster(image);
+  if (
+    crop &&
+    crop.x === 0 &&
+    crop.y === 0 &&
+    crop.width === original.width &&
+    crop.height === original.height
+  )
+    crop = undefined;
+  const key = crop ? [crop.x, crop.y, crop.width, crop.height].join(",") : "";
+  const cachedCrop = cropPreviewCache.get(image.bytes);
+  const cached = crop
+    ? cachedCrop?.key === key
+      ? cachedCrop.url
+      : undefined
+    : previewCache.get(image.bytes);
   if (cached) return cached;
-  const bytes = rasterPreview(imageRaster(image));
+  let raster = original;
+  if (crop) {
+    const pixels = new Float64Array(crop.width * crop.height);
+    for (let y = 0; y < crop.height; y++) {
+      const start = (crop.y + y) * original.width + crop.x;
+      pixels.set(
+        original.pixels.subarray(start, start + crop.width),
+        y * crop.width,
+      );
+    }
+    raster = { ...original, width: crop.width, height: crop.height, pixels };
+  }
+  const bytes = rasterPreview(raster);
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
   const url = `data:image/png;base64,${btoa(binary)}`;
-  previewCache.set(image.bytes, url);
+  if (crop) cropPreviewCache.set(image.bytes, { key, url });
+  else previewCache.set(image.bytes, url);
   return url;
 }
 
@@ -339,31 +404,55 @@ function method(project: RealProject, language: Language): string {
   ].join(" · ");
 }
 
-/** Conservative glyph widths prevent user text from being cropped by the SVG. */
-function wrap(value: string, width: number, fontSize: number): string[] {
-  const lines: string[] = [];
-  let line = "",
-    used = 0;
-  for (const character of value) {
-    const next = /[^\u0000-\u00ff]/.test(character)
-      ? fontSize
-      : fontSize * 0.66;
-    if (character === "\n") {
-      lines.push(line);
+/** Keep common protein names together and prefer whitespace and hyphen boundaries. */
+export function wrapPublicationText(
+  value: string,
+  width: number,
+  fontSize: number,
+): string[] {
+  const glyph = (c: string) => {
+    if (/^[\s.,:;'ilI|!]$/.test(c)) return 0.34 * fontSize;
+    if (/^[MW@%&]$/.test(c)) return 0.95 * fontSize;
+    if (/^[A-Z]$/.test(c)) return 0.73 * fontSize;
+    return (
+      (/^[\p{Script=Latin}\p{Script=Greek}\p{Number}\p{Punctuation}]$/u.test(c)
+        ? 0.61
+        : 1.02) * fontSize
+    );
+  };
+  return value.split("\n").flatMap((paragraph) => {
+    const lines: string[] = [];
+    let line = "",
+      used = 0;
+    const endLine = () => {
+      lines.push(line.trimEnd());
       line = "";
       used = 0;
-      continue;
+    };
+    // CJK characters remain legal break points. A trailing hyphen stays with its prefix.
+    for (const token of paragraph.match(
+      /[\p{Script=Latin}\p{Script=Greek}\p{Number}._/’']+[-‐‑–]?|[ \t]+|./gu,
+    ) ?? []) {
+      const chars = [...token];
+      const advance = chars.reduce((sum, c) => sum + glyph(c), 0);
+      if (!token.trim()) {
+        if (line) {
+          line += token;
+          used += advance;
+        }
+        continue;
+      }
+      if (line && used + advance > width) endLine();
+      for (const c of chars) {
+        const size = glyph(c);
+        if (line && used + size > width) endLine();
+        line += c;
+        used += size;
+      }
     }
-    if (used + next > width && line) {
-      lines.push(line);
-      line = "";
-      used = 0;
-    }
-    line += character;
-    used += next;
-  }
-  lines.push(line);
-  return lines;
+    lines.push(line.trimEnd());
+    return lines;
+  });
 }
 
 function svgText(
@@ -387,6 +476,9 @@ function imageDetails(
   settings: PublicationSettings,
 ) {
   const raster = imageRaster(image);
+  const exposureSource = project.images.find(
+    (entry) => entry.id === image.exposureSourceId,
+  );
   const hasPairingIds = Boolean(
     image.replicate.trim() && image.membrane.trim(),
   );
@@ -415,6 +507,13 @@ function imageDetails(
     replicate: image.replicate,
     membrane: image.membrane,
     exposure: image.exposure,
+    exposureSourceId: image.exposureSourceId ?? null,
+    exposureSourceName: exposureSource?.name ?? null,
+    exposureSelection: !image.exposureSourceId
+      ? "not-recorded"
+      : image.exposureSourceId === image.id
+        ? "selected-source"
+        : "alternative",
     sourceKind: sourceKind(settings, image.id),
     reviewed: image.reviewed,
     excluded: image.excluded,
@@ -438,6 +537,7 @@ function imageDetails(
 }
 
 function provenance(project: RealProject, settings: PublicationSettings) {
+  const charts = selectedChartData(project, settings, true);
   return {
     format: "blot-workbench-publication-provenance",
     version: 1,
@@ -447,7 +547,17 @@ function provenance(project: RealProject, settings: PublicationSettings) {
     status: "DRAFT",
     publication: settings,
     imageAreaWidthFraction:
-      PUBLICATION_IMAGE_WIDTH_PX / PUBLICATION_CANVAS_WIDTH_PX,
+      (settings.chartProtein ? CHART_BAND_WIDTH : PUBLICATION_IMAGE_WIDTH_PX) /
+      PUBLICATION_CANVAS_WIDTH_PX,
+    rowGeometry: settings.rows.map((row) => ({
+      rowId: row.id,
+      ...imageGeometry(settings, row),
+      effectiveDpi: effectiveDpi(settings, row),
+    })),
+    ...(charts.length > 0 && {
+      statisticsChart: charts[0],
+      ...(charts.length > 1 && { statisticsCharts: charts }),
+    }),
     backgroundCorrection: project.backgroundCorrection ?? { kind: "local" },
     backgroundAlgorithm:
       project.backgroundCorrection?.kind === "rolling-ball"
@@ -475,30 +585,53 @@ export function buildPublicationSvg(
   project: RealProject,
   settings: PublicationSettings,
   language: Language,
+  chartSvg?: string | ReadonlyMap<string, string>,
 ): string {
   checked(project, settings);
   if (!settings.rows.length)
     throw new Error("Add a figure row first / 请先添加图版行");
-  const previews = new Map<string, string>();
-  const title = wrap(
-    `${choose(language, "草稿", "DRAFT")} — ${settings.title}`,
-    952,
-    24,
+  const charts = selectedChartData(project, settings).map((data) =>
+    readPublicationChart(
+      project,
+      { ...settings, chartProtein: data.protein },
+      language,
+      typeof chartSvg === "string" ? chartSvg : chartSvg?.get(data.protein),
+      data,
+    ),
   );
-  const fragments = [svgText(title, MARGIN, 36, 24)];
-  let y = 54 + title.length * 34;
+  const withCharts = charts.length > 0;
+  const paper = settings.presentation === "paper";
+  const tr = (zh: string, en: string) => choose(language, zh, en);
+  const title =
+    tr("草稿", "DRAFT") +
+    (project.exampleKind === "synthetic"
+      ? tr(" · 合成示例", " · SYNTHETIC")
+      : "") +
+    " — " +
+    settings.title;
+  const titleLines = wrapPublicationText(title, 952, 24);
+  const fragments = [svgText(titleLines, MARGIN, 33, 24)];
+  const seenLegends = new Set<string>();
+  const textRight = withCharts ? 602 : 976;
+  const headerHeight = 44 + (titleLines.length - 1) * 34;
+  let y = headerHeight + 12;
+  let chartBottom = 0;
   for (const row of settings.rows) {
     const image = project.images.find(
       (candidate) => candidate.id === row.imageId,
     )!;
     const raster = imageRaster(image);
-    if (!previews.has(image.id)) previews.set(image.id, previewUrl(image));
+    const picture = imageGeometry(settings, row);
+    const chart = charts.find((item) => item.anchor === row.id);
+    if (chart) y = Math.max(y, chartBottom + 10);
+    const rowTop = y;
+    const group: string[] = [];
     const lanes = image.regions
       .filter(({ band }) => {
         const center = band.x + band.width / 2;
         return (
           center >= row.crop.x &&
-          center <= row.crop.x + row.crop.width &&
+          center < row.crop.x + row.crop.width &&
           band.y + band.height > row.crop.y &&
           band.y < row.crop.y + row.crop.height
         );
@@ -506,80 +639,235 @@ export function buildPublicationSvg(
       .map((region) => ({
         lane: region.lane,
         x:
-          IMAGE_X +
-          ((region.band.x + region.band.width / 2 - row.crop.x) /
-            row.crop.width) *
-            PUBLICATION_IMAGE_WIDTH_PX,
-        label: project.laneLabels[region.lane - 1] ?? `Lane ${region.lane}`,
+          picture.x +
+          ((region.band.x + region.band.width / 2 - row.crop.x) *
+            picture.width) /
+            row.crop.width,
+        label:
+          project.laneLabels[region.lane - 1] ??
+          tr("泳道 ", "Lane ") + region.lane,
       }))
       .sort((a, b) => a.x - b.x);
-    const laneLabels = lanes.map((lane, index) => {
+    const laneLines = lanes.map((lane, index) => {
       const half = Math.min(
-        index ? (lane.x - lanes[index - 1].x) / 2 : lane.x - IMAGE_X + 8,
+        index ? (lane.x - lanes[index - 1].x) / 2 : lane.x - picture.x + 8,
         index < lanes.length - 1
           ? (lanes[index + 1].x - lane.x) / 2
-          : IMAGE_X + PUBLICATION_IMAGE_WIDTH_PX - lane.x + 8,
+          : picture.x + picture.width - lane.x + 8,
       );
-      return {
-        ...lane,
-        lines: wrap(lane.label, Math.max(13, half * 2 - 6), 13),
-      };
+      return wrapPublicationText(lane.label, Math.max(12, 2 * half - 6), 13);
     });
-    const laneHeight =
-      Math.max(1, ...laneLabels.map((lane) => lane.lines.length)) * 19 + 12;
-    const labelLines = wrap(row.label, 130, 18);
-    const panelLines = wrap(row.panel, 32, 20);
-    const weightLines = wrap(
-      row.molecularWeight ? `${row.molecularWeight} kDa` : "",
-      88,
-      15,
+    const dense = lanes.some(
+      (lane, i) => i > 0 && lane.x - lanes[i - 1].x < 22,
     );
-    const imageY = y + laneHeight;
-    const imageHeight =
-      (PUBLICATION_IMAGE_WIDTH_PX * row.crop.height) / row.crop.width;
-    const rowHeight = Math.max(
-      imageHeight,
-      labelLines.length * 26,
-      panelLines.length * 28,
-      weightLines.length * 22,
-    );
-    fragments.push(
-      `<g data-row-id="${escape(row.id)}" data-image-id="${escape(image.id)}" data-crop="${escape(JSON.stringify(row.crop))}">`,
-    );
-    for (const lane of laneLabels)
-      fragments.push(
-        `<g data-lane="${lane.lane}">${svgText(lane.lines, lane.x, y + 15, 13, "middle")}</g>`,
+    const useLaneNumbers = dense || laneLines.some((lines) => lines.length > 2);
+    const labelSize = withCharts ? 16 : 18;
+    const labelX = withCharts ? 50 : 64,
+      labelWidth = withCharts ? CHART_BAND_X - labelX - 8 : 130;
+    const weightX = withCharts ? 529 : 886;
+    let labelLines = wrapPublicationText(row.label, labelWidth, labelSize);
+    const weightText = row.molecularWeight ? row.molecularWeight + " kDa" : "";
+    let weightLines = wrapPublicationText(weightText, textRight - weightX, 15);
+    if (labelLines.length > 3 || weightLines.length > 2) {
+      const heading = wrapPublicationText(
+        [row.label, weightText].filter(Boolean).join(" · "),
+        textRight - MARGIN,
+        16,
       );
-    fragments.push(svgText(panelLines, 24, imageY + 21, 20));
-    fragments.push(svgText(labelLines, 64, imageY + 20, 18));
-    fragments.push(svgText(weightLines, 886, imageY + 18, 15));
+      group.push(svgText(heading, MARGIN, y + 16, 16));
+      y += heading.length * 23 + 3;
+      labelLines = [];
+      weightLines = [];
+    }
+    if (dense) {
+      const order = wrapPublicationText(
+        tr("泳道（左→右） ", "Lanes (left to right) ") +
+          lanes.map((lane) => lane.lane).join(", "),
+        textRight - MARGIN,
+        13,
+      );
+      group.push(svgText(order, MARGIN, y + 14, 13));
+      y += order.length * 19 + 4;
+    } else if (lanes.length) {
+      lanes.forEach((lane, index) => {
+        group.push(
+          `<g data-lane="${lane.lane}">${svgText(useLaneNumbers ? [String(lane.lane)] : laneLines[index], lane.x, y + 15, 13, "middle")}</g>`,
+        );
+      });
+      y +=
+        (useLaneNumbers
+          ? 1
+          : Math.max(...laneLines.map((lines) => lines.length))) *
+          19 +
+        8;
+    }
+    const statuses = [
+      ...(!image.reviewed ? [tr("未复核", "Unreviewed")] : []),
+      ...(image.excluded ? [tr("已排除", "Excluded")] : []),
+    ];
+    const panel = wrapPublicationText(row.panel, withCharts ? 24 : 32, 19);
+    const labelHeight =
+      labelLines.length * (labelSize * 1.4) +
+      (paper ? statuses.length * 15 : 0);
+    const rowHeight = Math.max(
+      picture.height,
+      panel.length * 27,
+      labelHeight,
+      weightLines.length * 21,
+    );
+    const pictureY = y + (rowHeight - picture.height) / 2;
+    group.push(svgText(panel, MARGIN, y + 19, 19));
+    if (labelLines.length)
+      group.push(svgText(labelLines, labelX, y + labelSize, labelSize));
+    if (weightLines.length)
+      group.push(svgText(weightLines, weightX, y + 15, 15));
+    if (paper && statuses.length)
+      group.push(
+        svgText(
+          statuses,
+          labelX,
+          y + labelLines.length * labelSize * 1.4 + 12,
+          11,
+        ),
+      );
+    group.push(
+      `<svg data-publication-crop="true" x="${picture.x}" y="${pictureY}" width="${picture.width}" height="${picture.height}" viewBox="${paper ? 0 : row.crop.x} ${paper ? 0 : row.crop.y} ${row.crop.width} ${row.crop.height}" overflow="hidden"><image href="${previewUrl(image, paper ? row.crop : undefined)}" x="0" y="0" width="${paper ? row.crop.width : raster.width}" height="${paper ? row.crop.height : raster.height}"/></svg>`,
+    );
+    y += rowHeight + 8;
+    if (useLaneNumbers) {
+      const legend = lanes
+        .map((lane) => lane.lane + " = " + lane.label)
+        .join("   ·   ");
+      if (!seenLegends.has(legend)) {
+        seenLegends.add(legend);
+        const lines = wrapPublicationText(legend, textRight - MARGIN, 12);
+        group.push(svgText(lines, MARGIN, y + 12, 12));
+        y += lines.length * 17 + 4;
+      }
+    }
+    if (!paper) {
+      const sourceLines = wrapPublicationText(
+        `${tr("来源", "Source")}: ${image.name} · SHA-256 ${image.hash.slice(0, 12)} · crop(${row.crop.x},${row.crop.y},${row.crop.width},${row.crop.height}) · ${Math.round(effectiveDpi(settings, row))} DPI · ${tr(image.reviewed ? "分析已复核" : "分析未复核", image.reviewed ? "analysis reviewed" : "analysis unreviewed")}`,
+        textRight - MARGIN,
+        13,
+      );
+      group.push(svgText(sourceLines, MARGIN, y + 13, 13));
+      y += sourceLines.length * 19 + 7;
+    }
+    if (chart) {
+      const width = 368,
+        height = (width * chart.height) / chart.width;
+      const chartY = rowTop;
+      chartBottom = chartY + height;
+      group.push(
+        `<svg data-publication-chart="true" data-protein="${escape(chart.protein)}" x="615" y="${chartY}" width="${width}" height="${height}" viewBox="0 0 ${chart.width} ${chart.height}"><image href="${chart.data}" x="0" y="0" width="${chart.width}" height="${chart.height}"/></svg>`,
+      );
+    }
     fragments.push(
-      `<svg x="${IMAGE_X}" y="${imageY}" width="${PUBLICATION_IMAGE_WIDTH_PX}" height="${imageHeight}" viewBox="${row.crop.x} ${row.crop.y} ${row.crop.width} ${row.crop.height}" overflow="hidden"><image href="${previews.get(image.id)}" x="0" y="0" width="${raster.width}" height="${raster.height}"/></svg>`,
+      `<g data-row-id="${escape(row.id)}" data-image-id="${escape(image.id)}" data-crop="${escape(JSON.stringify(row.crop))}" data-row-top="${rowTop}" data-row-bottom="${y}">${group.join("")}</g>`,
     );
-    const sourceLines = wrap(
-      `${choose(language, "来源", "Source")}: ${image.name} · SHA-256 ${image.hash.slice(0, 12)} · crop(${row.crop.x},${row.crop.y},${row.crop.width},${row.crop.height}) · ${Math.round(effectiveDpi(settings, row))} DPI · ${choose(language, image.reviewed ? "分析已复核" : "分析未复核", image.reviewed ? "analysis reviewed" : "analysis unreviewed")}`,
-      952,
-      13,
-    );
-    fragments.push(svgText(sourceLines, MARGIN, imageY + rowHeight + 22, 13));
-    fragments.push("</g>");
-    y = imageY + rowHeight + 22 + sourceLines.length * 19 + 28;
+    y += paper ? 10 : 16;
   }
-  const footnote = [
-    ...wrap(method(project, language), 952, 13),
-    ...wrap(
-      choose(
-        language,
-        "每行均为单张原图的连续裁剪；泳道顺序不变。8 位显示预览不替代原始位深数据。原图及裁剪映射见 source-data.html 与项目包。",
-        "Each row is one continuous original-image crop; lane order is unchanged. The 8-bit display preview does not replace original-depth data. See source-data.html and the project archive for originals and crop mappings.",
+  y = Math.max(y, chartBottom + 10);
+  if (!paper) {
+    const footnote = [
+      ...wrapPublicationText(method(project, language), 952, 13),
+      ...wrapPublicationText(
+        tr(
+          "每行均为单张原图的连续裁剪；泳道顺序不变。8 位显示预览不替代原始位深数据。原图及裁剪映射见 source-data.html 与项目包。",
+          "Each row is one continuous original-image crop; lane order is unchanged. The 8-bit display preview does not replace original-depth data. See source-data.html and the project archive for originals and crop mappings.",
+        ),
+        952,
+        13,
       ),
-      952,
-      13,
-    ),
-  ];
-  fragments.push(svgText(footnote, MARGIN, y, 13));
-  const height = y + footnote.length * 19 + MARGIN;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${settings.widthMm}mm" height="${(height / PUBLICATION_CANVAS_WIDTH_PX) * settings.widthMm}mm" viewBox="0 0 ${PUBLICATION_CANVAS_WIDTH_PX} ${height}" role="img" font-family="Arial, sans-serif"><title>${escape(`${choose(language, "草稿", "DRAFT")} — ${settings.title}`)}</title><metadata>${escape(JSON.stringify(provenance(project, settings)))}</metadata><rect width="100%" height="100%" fill="white"/>${fragments.join("")}</svg>`;
+    ];
+    fragments.push(svgText(footnote, MARGIN, y + 13, 13));
+    y += footnote.length * 19 + 5;
+  }
+  const height = Math.ceil(y + MARGIN);
+  const metadata = paper
+    ? ""
+    : "<metadata>" +
+      escape(JSON.stringify(provenance(project, settings))) +
+      "</metadata>";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${settings.widthMm}mm" height="${(height / PUBLICATION_CANVAS_WIDTH_PX) * settings.widthMm}mm" viewBox="0 0 ${PUBLICATION_CANVAS_WIDTH_PX} ${height}" role="img" font-family="Arial, sans-serif"><title>${escape(title)}</title>${metadata}<rect width="100%" height="100%" fill="white"/>${fragments.join("")}</svg>`;
+}
+
+function chartSourceHtml(
+  project: RealProject,
+  data: NonNullable<ReturnType<typeof publicationChartData>>,
+  language: Language,
+): string {
+  const tr = (zh: string, en: string) => choose(language, zh, en);
+  const source = (id: string | null) => {
+    const index = project.images.findIndex((image) => image.id === id);
+    return index < 0
+      ? "—"
+      : `<a href="#source-${index + 1}" data-image-id="${escape(id)}">${escape(project.images[index].name)}</a>`;
+  };
+  const table = (headers: string[], rows: string[][]) => {
+    const heading = headers
+      .map((label) => "<th>" + escape(label) + "</th>")
+      .join("");
+    const body = rows
+      .map(
+        (row) =>
+          "<tr>" +
+          row.map((cell) => "<td>" + cell + "</td>").join("") +
+          "</tr>",
+      )
+      .join("");
+    return `<table><thead><tr>${heading}</tr></thead><tbody>${body}</tbody></table>`;
+  };
+  const summaries = table(
+    [tr("条件", "Condition"), "n", tr("均值", "Mean"), "SD"],
+    data.summaries.map((group) => [
+      escape(group.sample),
+      String(group.n),
+      escape(group.mean ?? "—"),
+      escape(group.sd ?? "—"),
+    ]),
+  );
+  const values = table(
+    [
+      tr("目标原图 / 泳道", "Target source / lane"),
+      tr("内参原图", "Reference source"),
+      tr("实验单位", "Experimental unit"),
+      tr("条件", "Condition"),
+      tr("目标/内参比值", "Target/reference ratio"),
+      tr("归一化值", "Normalized value"),
+    ],
+    data.plotted.map((point) => [
+      source(point.imageId) + " / " + point.lane,
+      source(point.referenceId),
+      escape(point.independentUnit),
+      escape(point.condition),
+      escape(point.ratio ?? "—"),
+      escape(point.fold),
+    ]),
+  );
+  const paired = data.pairedEffect;
+  const effect =
+    paired?.status === "ok" && paired.ci95
+      ? table(
+          [
+            tr(
+              "均值差（比较条件 − 对照，目标/内参原始比值）",
+              "Mean paired difference (comparison − control, raw target/reference ratios)",
+            ),
+            "95% CI (t)",
+            "n",
+          ],
+          [
+            [
+              escape(paired.meanDifference),
+              paired.ci95.map((value) => escape(value)).join(" – "),
+              String(paired.n),
+            ],
+          ],
+        )
+      : "";
+  return `<section><h2>${escape(tr("图版右侧统计图", "Statistics in the figure"))}</h2><p>${escape(data.protein)} · ${escape(data.style)} · ${escape(tr("对应图版行", "Representative rows"))} ${escape(data.representativeRowIds.join(", "))}</p>${summaries}${effect}<p>${escape(tr("下表列出右图所用的全部观测，点击文件名可查看对应原图。", "All observations in the plotted summary are listed below. Select a filename to review the corresponding original."))}</p>${values}</section>`;
 }
 
 export function buildSourceDataHtml(
@@ -619,6 +907,9 @@ export function buildSourceDataHtml(
         `<li><a href="#source-${index + 1}">${escape(image.protein)} — ${escape(image.name)}</a> · ${escape(sourceLabel(sourceKind(settings, image.id), language))} · ${escape(tr("面板", "Panel"))}: ${escape(panels)}${image.excluded ? ` · ${escape(tr("已排除出定量", "Excluded from quantification"))}` : ""}</li>`,
       );
   }
+  const chartSection = selectedChartData(project, settings, true)
+    .map((chart) => chartSourceHtml(project, chart, language))
+    .join("");
   const directory = `<nav><h2>${escape(tr("按实验与膜查看全部原图", "All originals by experiment and membrane"))}</h2>${[...groups.values()].map((group) => `<h3>${escape(group.heading)}</h3><ul>${group.items.join("")}</ul>`).join("")}</nav>`;
   const sections = project.images.map((image, index) => {
     const raster = imageRaster(image);
@@ -674,6 +965,20 @@ export function buildSourceDataHtml(
           .join(" / "),
       ],
       [
+        tr("整张定量曝光选择", "Whole-image exposure selection"),
+        detail.exposureSelection === "not-recorded"
+          ? tr("未记录多曝光选择", "No explicit exposure selection recorded")
+          : [
+              detail.exposureSelection === "selected-source"
+                ? tr("此图已选为定量来源", "This image is the selected source")
+                : tr(
+                    "此图是同组备选曝光",
+                    "This image is an alternate exposure",
+                  ),
+              `${detail.exposureSourceName ?? "—"} (${detail.exposureSourceId})`,
+            ].join(" · "),
+      ],
+      [
         tr(
           "同实验同膜的异角色配对候选",
           "Opposite-role pairing candidates in the same experiment/membrane",
@@ -711,15 +1016,23 @@ export function buildSourceDataHtml(
   });
   const issues = publicationPreflight(project, settings);
   return `<!doctype html><html lang="${language === "zh" ? "zh-CN" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>${escape(tr("草稿 · 原始数据文档", "DRAFT · Source data"))} — ${escape(settings.title)}</title><style>
-body{max-width:1080px;margin:32px auto;padding:0 24px;font:15px/1.5 Arial,sans-serif;color:#17212b;background:white}h1{font-size:26px}h1,h2,p,li,td,th{overflow-wrap:anywhere}h2{font-size:20px}.notice{border-left:4px solid #bc417b;padding:12px;background:#fff5fa}.source{margin-top:36px;padding-top:16px;border-top:1px solid #aab5c0}.full-image{max-width:100%;text-align:center}.full-image svg{display:block;width:100%;height:auto;max-height:540px}.legend{font-size:12px;color:#485766}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #ccd4dc;padding:7px;text-align:left;vertical-align:top;white-space:pre-wrap;font-size:12px}th{width:27%}.issues{font-size:13px}@media print{@page{size:A4;margin:14mm}body{margin:0;padding:0;max-width:none;font-size:10pt}.source{break-before:page;margin:0;border:0;padding:0}h2{break-after:avoid}.full-image{break-inside:avoid}.full-image svg{max-height:115mm}tr{break-inside:avoid}th,td{font-size:8pt}.notice{background:white}} </style></head><body><h1>${escape(tr("草稿 · 原始数据文档", "DRAFT · Source data"))} — ${escape(settings.title)}</h1><p class="notice">${escape(tr("本文件包含全部导入图像（含排除项与未选入图版项）的完整 8 位灰度显示预览。预览按原位深全量程线性映射，彩色通道取算术均值，不替代原始文件或原位深定量数据。原始文件字节保存在同一导出包 project.realwb.zip 的 originals/ 目录。请人工复核图像对应、标注和期刊要求；复核不证明成像线性。", "This document contains complete 8-bit grayscale display previews of every imported image, including excluded images and those absent from the figure. Previews use full-range linear mapping from original bit depth and the arithmetic mean of color channels; they do not replace original files or original-depth quantitative data. Original bytes are in the companion project.realwb.zip under originals/. Review image correspondence, annotations, and journal requirements; review does not establish imaging linearity."))}</p><p>${escape(method(project, language))}</p><p>${escape(tr("配对依据为非空的实验与膜编号，候选列表不表示已确认正确配对；多候选明确标记为歧义。图像类型由用户确认；不自动推断分子量或仪器配准关系。", "Pairing candidates require nonempty experiment and membrane identifiers and do not establish a confirmed correct pairing; multiple candidates are marked ambiguous. Image types are user-confirmed; molecular weight and instrument registration are not inferred."))}</p><ul class="issues">${issues.map((issue) => `<li data-code="${escape(issue.code)}">${escape(language === "zh" ? issue.messageZh : issue.messageEn)}</li>`).join("")}</ul>${directory}${sections.join("")}</body></html>`;
+body{max-width:1080px;margin:32px auto;padding:0 24px;font:15px/1.5 Arial,sans-serif;color:#17212b;background:white}h1{font-size:26px}h1,h2,p,li,td,th{overflow-wrap:anywhere}h2{font-size:20px}.notice{border-left:4px solid #bc417b;padding:12px;background:#fff5fa}.source{margin-top:36px;padding-top:16px;border-top:1px solid #aab5c0}.full-image{max-width:100%;text-align:center}.full-image svg{display:block;width:100%;height:auto;max-height:540px}.legend{font-size:12px;color:#485766}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #ccd4dc;padding:7px;text-align:left;vertical-align:top;white-space:pre-wrap;font-size:12px}th{width:27%}.issues{font-size:13px}@media print{@page{size:A4;margin:14mm}body{margin:0;padding:0;max-width:none;font-size:10pt}.source{break-before:page;margin:0;border:0;padding:0}h2{break-after:avoid}.full-image{break-inside:avoid}.full-image svg{max-height:115mm}tr{break-inside:avoid}th,td{font-size:8pt}.notice{background:white}} </style></head><body><h1>${escape(tr("草稿 · 原始数据文档", "DRAFT · Source data"))} — ${escape(settings.title)}</h1><p class="notice">${escape(tr("本文件包含全部导入图像（含排除项与未选入图版项）的完整 8 位灰度显示预览。预览按原位深全量程线性映射，彩色通道取算术均值，不替代原始文件或原位深定量数据。原始文件字节保存在同一导出包 project.realwb.zip 的 originals/ 目录。请人工复核图像对应、标注和期刊要求；复核不证明成像线性。", "This document contains complete 8-bit grayscale display previews of every imported image, including excluded images and those absent from the figure. Previews use full-range linear mapping from original bit depth and the arithmetic mean of color channels; they do not replace original files or original-depth quantitative data. Original bytes are in the companion project.realwb.zip under originals/. Review image correspondence, annotations, and journal requirements; review does not establish imaging linearity."))}</p><p>${escape(method(project, language))}</p><p>${escape(tr("配对依据为非空的实验与膜编号，候选列表不表示已确认正确配对；多候选明确标记为歧义。图像类型由用户确认；不自动推断分子量或仪器配准关系。", "Pairing candidates require nonempty experiment and membrane identifiers and do not establish a confirmed correct pairing; multiple candidates are marked ambiguous. Image types are user-confirmed; molecular weight and instrument registration are not inferred."))}</p><ul class="issues">${issues.map((issue) => `<li data-code="${escape(issue.code)}">${escape(language === "zh" ? issue.messageZh : issue.messageEn)}</li>`).join("")}</ul>${chartSection}${directory}${sections.join("")}</body></html>`;
 }
 
 export async function exportPublicationBundle(
   project: RealProject,
   settings: PublicationSettings,
   language: Language,
+  chartSvg?: string | ReadonlyMap<string, string>,
 ): Promise<Blob> {
   checked(project, settings);
+  const figure = settings.rows.length
+    ? buildPublicationSvg(project, settings, language, chartSvg)
+    : undefined;
+  if (!figure && settings.chartProtein)
+    throw new Error(
+      "缺少统计图对应的目标条带 / No target band for the selected statistics.",
+    );
   const projectWithPublication = { ...project, publication: settings };
   const originalArchive = await exportRealProject(projectWithPublication);
   const entries: Record<string, Uint8Array> = {
@@ -733,10 +1046,7 @@ export async function exportPublicationBundle(
     "statistics.csv": strToU8("\ufeff" + exportRealStatisticsCsv(project)),
     "project.realwb.zip": new Uint8Array(await originalArchive.arrayBuffer()),
   };
-  if (settings.rows.length)
-    entries["figure.svg"] = strToU8(
-      buildPublicationSvg(project, settings, language),
-    );
+  if (figure) entries["figure.svg"] = strToU8(figure);
   return new Blob([new Uint8Array(zipSync(entries, { level: 0 })).buffer], {
     type: "application/zip",
   });

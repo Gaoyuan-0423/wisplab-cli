@@ -34,6 +34,12 @@
 .publication-settings {
   grid-template-columns: minmax(0, 1fr) 160px;
 }
+.publication-chart-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
 .publication-add-row {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
@@ -289,4 +295,31 @@
   .publication-spinner {
     animation: none;
   }
+}
+
+.publication-more-charts,
+.publication-crop-proposal {
+  border: 1px solid #d7e1dc;
+  border-radius: 5px;
+  margin-top: 10px;
+  padding: 8px 10px;
+}
+.publication-more-charts label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 12px;
+}
+.publication-panel .publication-more-charts input {
+  width: auto;
+  min-height: 0;
+}
+.publication-crop-proposal img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+}
+.publication-crop-proposal button {
+  margin: 6px 6px 0 0;
 }

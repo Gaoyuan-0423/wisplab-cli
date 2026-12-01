@@ -421,3 +421,17 @@ html[lang='en'] .chart-setting-field { min-width: 0; }
   html[lang='en'] .step-copy { font-size: 11px; overflow-wrap: anywhere; }
   .project-row { flex-wrap: wrap; }
 }
+
+.plate-tools,.plate-cq-scale {display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0 12px;}
+.plate-tools label {display:inline-flex; align-items:center; gap:5px;}
+.plate-tools button[aria-pressed=true] {border-color:var(--primary); color:var(--primary); font-weight:650;}
+.plate-cq-scale {font-size:.8rem; color:var(--muted-text);}
+.plate-cq-scale span:last-child {display:inline-flex; gap:5px; align-items:center;}
+.plate-cq-scale i {width:75px; height:10px; border:1px solid var(--border); background:linear-gradient(to right,rgb(18,92,99),rgb(235,248,246));}
+.plate-name {font-weight:600; margin:8px 0;}
+.plate-gene,.cq-reading {display:block; overflow-wrap:anywhere;}
+.gene-excluded {text-decoration:line-through;}
+td.well.heat-cell {cursor:default; min-width:48px;}
+.cq-reading {line-height:1.25; padding:3px; color:#183137;}
+.cq-reading small {display:block;}
+.cq-reading.no-cq {background:repeating-linear-gradient(45deg,#fff,#fff 4px,#e9ecee 4px,#e9ecee 6px);}

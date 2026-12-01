@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -9,7 +16,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { useLanguage } from "../i18n";
-import { imageRaster, type RealProject } from "./model";
+import {
+  imageRaster,
+  type RealProject,
+  type RealResult,
+  type RealStatistics,
+} from "./model";
 import { renderFigure } from "./figure-export";
 import {
   buildPublicationSvg,
@@ -17,19 +29,26 @@ import {
   createPublicationRow,
   defaultPublication,
   exportPublicationBundle,
+  eligiblePublicationChartProteins,
   publicationPreflight,
 } from "./publication";
 import {
   PUBLICATION_SOURCE_KINDS,
+  selectedChartProteins,
+  type PublicationChartStyle,
   type PublicationRow,
   type PublicationSettings,
   type PublicationSourceKind,
 } from "./publication-settings";
+import { linkedPublicationCrops } from "./publication-crop";
 import "./publication.css";
 
 type Props = {
   project: RealProject;
   disabled: boolean;
+  chartFigure: ReactNode;
+  quantitativeRows: RealResult[];
+  summaries: RealStatistics[];
   onChange: (settings: PublicationSettings) => void;
   onRun: (label: string, task: () => Promise<void>) => Promise<void>;
   sectionRef?: (element: HTMLElement | null) => void;
@@ -148,6 +167,9 @@ function pngSizedSvg(svg: string, widthMm: number): string {
 export default function PublicationPanel({
   project,
   disabled,
+  chartFigure,
+  quantitativeRows,
+  summaries,
   onChange,
   onRun,
   sectionRef,
@@ -179,24 +201,54 @@ export default function PublicationPanel({
     settings.rows.length === 0 ||
     hasInvalidInput ||
     preflight.some((issue) => issue.severity === "error");
-  const preview = useMemo(() => {
+  const chartProteins = useMemo(
+    () =>
+      eligiblePublicationChartProteins(
+        project,
+        settings,
+        quantitativeRows,
+        summaries,
+      ),
+    [project, settings, quantitativeRows, summaries],
+  );
+  const chartContainer = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState({
+    svg: "",
+    chartSvg: new Map<string, string>(),
+    error: "",
+  });
+  // Serialize after React commits the selected protein, chart style and language.
+  useLayoutEffect(() => {
     if (
       !settings.rows.length ||
       preflight.some((issue) => issue.severity === "error")
-    )
-      return { svg: "", error: "" };
-    try {
-      return {
-        svg: buildPublicationSvg(project, settings, language),
-        error: "",
-      };
-    } catch (problem) {
-      return {
-        svg: "",
-        error: problem instanceof Error ? problem.message : String(problem),
-      };
+    ) {
+      setPreview({ svg: "", chartSvg: new Map<string, string>(), error: "" });
+      return;
     }
-  }, [project, settings, language, preflight]);
+    try {
+      const chartSvg = new Map<string, string>();
+      for (const svg of chartContainer.current?.querySelectorAll(
+        "svg[data-wb-protein]",
+      ) ?? []) {
+        chartSvg.set(
+          svg.getAttribute("data-wb-protein")!,
+          new XMLSerializer().serializeToString(svg),
+        );
+      }
+      setPreview({
+        svg: buildPublicationSvg(project, settings, language, chartSvg),
+        chartSvg,
+        error: "",
+      });
+    } catch (problem) {
+      setPreview({
+        svg: "",
+        chartSvg: new Map<string, string>(),
+        error: problem instanceof Error ? problem.message : String(problem),
+      });
+    }
+  }, [project, settings, language, preflight, quantitativeRows, summaries]);
   const [previewUrl, setPreviewUrl] = useState("");
   useEffect(() => {
     if (!preview.svg) {
@@ -210,6 +262,42 @@ export default function PublicationPanel({
     return () => URL.revokeObjectURL(url);
   }, [preview.svg]);
 
+  const [cropSource, setCropSource] = useState("");
+  const [cropUndo, setCropUndo] = useState<{
+    before: PublicationRow[];
+    after: PublicationRow[];
+  } | null>(null);
+  const linkedRows = useMemo(
+    () => linkedPublicationCrops(project, settings.rows, cropSource),
+    [project, settings, cropSource],
+  );
+  const cropPreviewSvg = useMemo(() => {
+    if (!linkedRows.length) return "";
+    const source = settings.rows.find((row) => row.id === cropSource)!;
+    return buildPublicationSvg(
+      project,
+      {
+        ...settings,
+        chartProtein: "",
+        additionalChartProteins: [],
+        presentation: "paper",
+        rows: [source, ...linkedRows],
+      },
+      language,
+    );
+  }, [project, settings, linkedRows, cropSource, language]);
+  const [cropPreviewUrl, setCropPreviewUrl] = useState("");
+  useEffect(() => {
+    if (!cropPreviewSvg) {
+      setCropPreviewUrl("");
+      return;
+    }
+    const url = URL.createObjectURL(
+      new Blob([cropPreviewSvg], { type: "image/svg+xml" }),
+    );
+    setCropPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [cropPreviewSvg]);
   const setInvalid = (key: string, value: boolean) =>
     setInvalidFields((previous) =>
       Boolean(previous[key]) === value
@@ -220,6 +308,8 @@ export default function PublicationPanel({
     if (locked) return;
     setExportError("");
     setNotice("");
+    setCropSource("");
+    setCropUndo(null);
     onChange(next);
   };
   const patchRow = (id: string, patch: Partial<PublicationRow>) =>
@@ -245,12 +335,16 @@ export default function PublicationPanel({
       ponceau: t("整膜染色 / 丽春红", "Total membrane / Ponceau"),
       "long-exposure": t("长曝光", "Long exposure"),
     })[kind];
-  const exportFile = async (format: "svg" | "png" | "html" | "zip") => {
+  const exportFile = async (
+    format: "svg" | "png" | "pptx" | "html" | "zip",
+  ) => {
     if (
       locked ||
       exportLock.current ||
       hasInvalidInput ||
-      ((format === "svg" || format === "png") && figureBlocked)
+      ((format === "svg" || format === "png" || format === "pptx") &&
+        (figureBlocked || !preview.svg)) ||
+      (format === "zip" && Boolean(settings.chartProtein) && !preview.svg)
     )
       return;
     exportLock.current = true;
@@ -275,10 +369,20 @@ export default function PublicationPanel({
               );
               name = `${stem}-source-data.html`;
             } else if (format === "zip") {
-              blob = await exportPublicationBundle(project, settings, language);
+              blob = await exportPublicationBundle(
+                project,
+                settings,
+                language,
+                preview.chartSvg,
+              );
               name = `${stem}-publication.zip`;
+            } else if (format === "pptx") {
+              const { buildPublicationPptx } =
+                await import("./publication-pptx");
+              blob = await buildPublicationPptx(preview.svg);
+              name = `${stem}-figure.pptx`;
             } else {
-              const svg = buildPublicationSvg(project, settings, language);
+              const svg = preview.svg;
               blob =
                 format === "svg"
                   ? new Blob([svg], { type: "image/svg+xml;charset=utf-8" })
@@ -325,6 +429,9 @@ export default function PublicationPanel({
         </div>
       </div>
 
+      <div hidden aria-hidden="true" ref={chartContainer}>
+        {chartFigure}
+      </div>
       <div className="publication-layout">
         <div className="publication-editor">
           <div className="publication-settings">
@@ -353,6 +460,139 @@ export default function PublicationPanel({
               onInvalid={(value) => setInvalid("widthMm", value)}
             />
           </div>
+          <div className="publication-chart-settings">
+            <label className="publication-field">
+              <span>{t("图版样式", "Figure presentation")}</span>
+              <select
+                aria-label={t("图版样式", "Figure presentation")}
+                disabled={locked}
+                value={settings.presentation ?? "review"}
+                onChange={(event) =>
+                  change({
+                    ...settings,
+                    presentation: event.target.value as "paper" | "review",
+                  })
+                }
+              >
+                <option value="paper">{t("论文图", "Manuscript")}</option>
+                <option value="review">
+                  {t("复核图（含来源）", "Review with sources")}
+                </option>
+              </select>
+            </label>
+            <label className="publication-field">
+              <span>{t("右侧定量图", "Quantification chart")}</span>
+              <select
+                aria-label={t("右侧定量图", "Quantification chart")}
+                disabled={locked}
+                value={settings.chartProtein ?? ""}
+                onChange={(event) =>
+                  change({
+                    ...settings,
+                    chartProtein: event.target.value,
+                    additionalChartProteins: (
+                      settings.additionalChartProteins ?? []
+                    ).filter(
+                      (p) => event.target.value && p !== event.target.value,
+                    ),
+                  })
+                }
+              >
+                <option value="">{t("仅显示条带", "Strips only")}</option>
+                {settings.chartProtein &&
+                  !chartProteins.includes(settings.chartProtein) && (
+                    <option value={settings.chartProtein} disabled>
+                      {settings.chartProtein} ·{" "}
+                      {t("检查图版行", "Check figure rows")}
+                    </option>
+                  )}
+                {chartProteins.map((protein) => (
+                  <option value={protein} key={protein}>
+                    {protein}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {settings.chartProtein && (
+              <label className="publication-field">
+                <span>{t("统计图样式", "Chart style")}</span>
+                <select
+                  aria-label={t("统计图样式", "Chart style")}
+                  disabled={locked}
+                  value={settings.chartStyle ?? "bars"}
+                  onChange={(event) =>
+                    change({
+                      ...settings,
+                      chartStyle: event.target.value as PublicationChartStyle,
+                    })
+                  }
+                >
+                  <option value="bars">
+                    {t("柱状图＋观测点", "Bars with data points")}
+                  </option>
+                  <option value="paired">
+                    {t("配对连线图", "Paired points and lines")}
+                  </option>
+                  <option value="effect">
+                    {t(
+                      "配对连线＋均值差与 95% CI",
+                      "Paired points + mean difference and 95% CI",
+                    )}
+                  </option>
+                </select>
+              </label>
+            )}
+          </div>
+          {settings.chartProtein &&
+            (chartProteins.length > 1 ||
+              !!settings.additionalChartProteins?.length) && (
+              <fieldset className="publication-more-charts">
+                <legend>
+                  {t("附加蛋白统计图", "Additional protein charts")}
+                </legend>
+                {[
+                  ...new Set([
+                    ...chartProteins,
+                    ...selectedChartProteins(settings),
+                  ]),
+                ]
+                  .filter((p) => p !== settings.chartProtein)
+                  .map((protein) => (
+                    <label key={protein}>
+                      <input
+                        type="checkbox"
+                        checked={
+                          settings.additionalChartProteins?.includes(protein) ??
+                          false
+                        }
+                        disabled={locked}
+                        onChange={(e) =>
+                          change({
+                            ...settings,
+                            additionalChartProteins: e.target.checked
+                              ? [
+                                  ...(settings.additionalChartProteins ?? []),
+                                  protein,
+                                ]
+                              : settings.additionalChartProteins?.filter(
+                                  (p) => p !== protein,
+                                ),
+                          })
+                        }
+                      />
+                      {protein}
+                    </label>
+                  ))}
+              </fieldset>
+            )}
+          {!chartProteins.length && !settings.chartProtein && (
+            <p className="publication-help">
+              {t(
+                "添加有定量结果的目标蛋白条带后，可在右侧显示统计图。",
+                "Add a quantified target band to place its chart beside the strips.",
+              )}
+            </p>
+          )}
           <div className="publication-add-row">
             <label className="publication-field">
               <span>{t("添加图版原图", "Image to add to figure")}</span>
@@ -563,6 +803,22 @@ export default function PublicationPanel({
                         )}
                     </span>
                     <button
+                      className="real-button small"
+                      type="button"
+                      disabled={
+                        locked || hasInvalidInput || settings.rows.length < 2
+                      }
+                      aria-label={fieldLabel(
+                        "预览同膜裁剪",
+                        "preview matched membrane crops",
+                      )}
+                      onClick={() =>
+                        setCropSource(cropSource === row.id ? "" : row.id)
+                      }
+                    >
+                      {t("预览同膜裁剪", "Preview matched crops")}
+                    </button>
+                    <button
                       type="button"
                       className="real-button small subtle"
                       disabled={locked || !raster}
@@ -590,10 +846,85 @@ export default function PublicationPanel({
                       {t("整幅原图", "Full original")}
                     </button>
                   </div>
+                  {cropSource === row.id && (
+                    <div
+                      className="publication-crop-proposal"
+                      aria-live="polite"
+                    >
+                      {linkedRows.length ? (
+                        <>
+                          <p>
+                            {t(
+                              "预览同一重复、同一膜的匹配条带。各行使用相同 X、宽、高，并保留各自的 Y。",
+                              "Preview matched lanes from the same replicate and membrane. Share X, width and height while preserving each row's Y.",
+                            )}
+                          </p>
+                          {cropPreviewUrl && (
+                            <img
+                              src={cropPreviewUrl}
+                              alt={t(
+                                "同膜联动裁剪预览",
+                                "Preview of matched membrane crops",
+                              )}
+                            />
+                          )}
+                          <button
+                            type="button"
+                            className="real-button small"
+                            disabled={locked || hasInvalidInput}
+                            onClick={() => {
+                              const rows = settings.rows.map(
+                                (current) =>
+                                  linkedRows.find(
+                                    (item) => item.id === current.id,
+                                  ) ?? current,
+                              );
+                              change({ ...settings, rows });
+                              setCropUndo({
+                                before: settings.rows,
+                                after: rows,
+                              });
+                            }}
+                          >
+                            {t(
+                              `应用到 ${linkedRows.length} 行`,
+                              `Apply to ${linkedRows.length} row(s)`,
+                            )}
+                          </button>
+                        </>
+                      ) : (
+                        <p>
+                          {t(
+                            "没有需要同步的行。仅可同步同一重复、同一膜、原图尺寸相同且测量泳道横向对齐的条带。",
+                            "No rows need synchronizing. Matching requires the same replicate, membrane, source dimensions and overlapping measured lane positions.",
+                          )}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        className="real-button small subtle"
+                        onClick={() => setCropSource("")}
+                      >
+                        {t("取消预览", "Cancel preview")}
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ol>
+          {cropUndo &&
+            JSON.stringify(cropUndo.after) ===
+              JSON.stringify(settings.rows) && (
+              <button
+                type="button"
+                className="real-button small"
+                disabled={locked}
+                onClick={() => change({ ...settings, rows: cropUndo.before })}
+              >
+                {t("撤销同膜裁剪", "Undo matched crops")}
+              </button>
+            )}
         </div>
 
         <div className="publication-output">
@@ -668,7 +999,7 @@ export default function PublicationPanel({
             <button
               className="real-button"
               type="button"
-              disabled={locked || figureBlocked || Boolean(preview.error)}
+              disabled={locked || figureBlocked || !preview.svg}
               onClick={() => void exportFile("svg")}
             >
               <Download size={15} />
@@ -677,11 +1008,20 @@ export default function PublicationPanel({
             <button
               className="real-button"
               type="button"
-              disabled={locked || figureBlocked || Boolean(preview.error)}
+              disabled={locked || figureBlocked || !preview.svg}
               onClick={() => void exportFile("png")}
             >
               <Download size={15} />
               {t("导出图版 PNG", "Export figure PNG")}
+            </button>
+            <button
+              className="real-button"
+              type="button"
+              disabled={locked || figureBlocked || !preview.svg}
+              onClick={() => void exportFile("pptx")}
+            >
+              <Download size={15} />
+              {t("导出可编辑 PPTX", "Export editable PPTX")}
             </button>
             <button
               className="real-button"
@@ -695,7 +1035,12 @@ export default function PublicationPanel({
             <button
               className="real-button primary"
               type="button"
-              disabled={locked || hasInvalidInput || !project.images.length}
+              disabled={
+                locked ||
+                hasInvalidInput ||
+                !project.images.length ||
+                (Boolean(settings.chartProtein) && !preview.svg)
+              }
               onClick={() => void exportFile("zip")}
             >
               <Download size={15} />

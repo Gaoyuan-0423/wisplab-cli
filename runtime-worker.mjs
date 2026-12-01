@@ -12,6 +12,9 @@ process.once('message', async ({ operation, args, configSnapshot, runtime }) => 
     let result;
     if (operation === 'ihc-engine') {
       result = await lib.runIhcEngine({ ...args, onEvent: event => process.send({ type: 'event', event }) });
+    } else if (operation === 'if-intensity') {
+      const { runIfIntensity } = await import('./runners/if-intensity.mjs');
+      result = await runIfIntensity(args, configSnapshot);
     } else if (operation === 'wb') result = lib.runWb({ ...args, runtime });
     else if (operation === 'pcr') result = lib.runPcr({ ...args, runtime });
     else if (operation === 'pcr-preview') result = lib.previewPcr({ ...args, runtime });

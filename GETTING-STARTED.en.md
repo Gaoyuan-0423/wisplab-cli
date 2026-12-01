@@ -79,7 +79,7 @@ wisplab pcr-preview plate.xlsx --sheet Results --header-row 7 --columns '{"sampl
 wisplab pcr plate.xlsx --sheet Results --header-row 7 --columns '{"sample":1,"target":2,"cq":5}' --ref GAPDH --control C1,C2
 ```
 
-IHC accepts hash-bound source-pixel rectangular ROIs through `--roi-manifest rois.json`. `--mpp 0.5` means source µm/px and should only be supplied for a known scale. `--nuclei` exports model-derived centers; `--review-dir` creates local PNG/HTML and full result JSON. IF supports RGB channel selection and review export, but no ROI import. Overlays show positive stain/channel signal, not nucleus outlines. See [image review](docs/image-review.md).
+IHC accepts hash-bound source-pixel rectangular ROIs through `--roi-manifest rois.json`. `--mpp 0.5` means source µm/px and should only be supplied for a known scale. `--nuclei` exports model-derived centers; `--review-dir` creates local PNG/HTML and full result JSON. IF colocalization supports RGB channel selection and review export, but no ROI import. Overlays show positive stain/channel signal, not nucleus outlines. See [image review](docs/image-review.md).
 
 ```sh
 mkdir -p ./reviews
@@ -93,9 +93,11 @@ The last two commands are offline and need no engine configuration. Packs embed 
 
 Default deadlines are 300000 ms per batch and 120000 ms per IHC/IF image; adjust them with `--timeout-ms` / `--file-timeout-ms`. CLI progress uses stderr and Ctrl-C cancels; MCP progress requires a token, while ping and cancellation remain responsive. IHC image timeouts preserve earlier results and restart for later images; a batch timeout ends unfinished work. Ordinary WB image failures preserve other successes; forced interruption of WB/qPCR may occur before complete JSON exists. See [runtime controls](docs/runtime-controls.md).
 
+Open **Pathology → IF immunofluorescence → Intensity, statistics and figures** for raw intensity, sample statistics, Prism tables and editable PPTX. Headless clients can use `wisplab if-intensity plan.json` or `if_quantify`. [Manifest and metrics](skills/wisplab-if-intensity/SKILL.md)
+
 ## 4. Optional: install AI skills
 
-`skills/` contains four skills for WB, IHC, IF, and qPCR. Review their content and follow your client's skill-directory convention. For a client using `~/.agents/skills/`:
+`skills/` contains five skills for WB, IHC, IF colocalization, IF intensity, and qPCR. Review their content and follow your client's skill-directory convention. For a client using `~/.agents/skills/`:
 
 ```sh
 mkdir -p ~/.agents/skills
@@ -125,7 +127,7 @@ For a client using a `mcpServers` configuration:
 }
 ```
 
-Configuration formats vary by client. The essential setup is to launch `mcp-server.mjs` with Node and provide the absolute config path. The client should list five tools: `wb_quantify`, `ihc_quantify`, `if_colocalize`, `pcr_preview` and `pcr_analyze`. `pcr_verify` is off by default; it executes verification scripts and is not needed for routine analysis. To enable it, add `"verify": { "allowMcp": true, "dir": "<trusted verification directory>" }` to the config.
+Configuration formats vary by client. The essential setup is to launch `mcp-server.mjs` with Node and provide the absolute config path. The client should list six tools: `wb_quantify`, `ihc_quantify`, `if_colocalize`, `if_quantify`, `pcr_preview` and `pcr_analyze`. `pcr_verify` is off by default; it executes verification scripts and is not needed for routine analysis. To enable it, add `"verify": { "allowMcp": true, "dir": "<trusted verification directory>" }` to the config.
 
 Computation is local, but an AI client may transmit prompts, results, or attachments to its model service. This bridge's path checks do not determine those transfers.
 

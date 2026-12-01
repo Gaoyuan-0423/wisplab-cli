@@ -2,7 +2,8 @@
  * 纯分析引擎：染色预设与 IF 共定位两条管线的唯一实现。
  * 无 DOM、无 Worker 依赖（node 可测），Worker 与程序化 API（core/api.ts）共用。
  */
-import { buildStainMatrix, extractStainChannel, type RgbaPixels } from '../image/color.ts';
+import { resolveStainMatrix } from './calibrate.ts';
+import { extractStainChannel, type RgbaPixels } from '../image/color.ts';
 import { buildOverlayRgba, clipRect, computeAreaMetrics, hScoreFromNuclei } from './metrics.ts';
 import { computeAutoThreshold, histogram256, percentileFromHist } from './threshold.ts';
 import {
@@ -36,6 +37,7 @@ export interface EngineInput {
   aiMask?: Uint8Array | null;
   /** Export working-image nucleus centroids for independent review / 导出工作图核中心供独立复核。 */
   includeNuclei?: boolean;
+  includeStainReview?: boolean;
 }
 
 export type EngineQc = import('../types.ts').AnalysisQc;
@@ -49,6 +51,13 @@ export interface NucleusMeasurement {
   touchesBorder: boolean;
 }
 
+/** Full working-image geometry; 8-bit channel display never feeds quantification. */
+export interface StainReviewLayers {
+  counterstain: Uint8ClampedArray;
+  correctedSignal: Uint8ClampedArray;
+  nuclei: NucleusMeasurement[];
+}
+
 export interface StainEngineResult {
   overall: RoiMetrics;
   perRoi: RoiMetrics[];
@@ -59,6 +68,7 @@ export interface StainEngineResult {
   warnings: string[];
   qc: EngineQc;
   nuclei?: NucleusMeasurement[];
+  stainReview?: StainReviewLayers;
 }
 
 function estimateTotal(count: number, borderCount: number): number {
@@ -74,15 +84,8 @@ export function analyzeStainImage(input: EngineInput): StainEngineResult {
   const profile = getStainProfile(profileId);
 
   // 1. 去卷积 → 定量通道 / 核复染通道（第一染色）；用户自定义向量优先，奇异时回落预设
-  let stainPair = input.stainOverride ?? profile.stains!;
-  let matrix: ReturnType<typeof buildStainMatrix>;
-  try {
-    matrix = buildStainMatrix(stainPair[0], stainPair[1]);
-  } catch {
-    warnings.push('自定义染色向量近乎共线，已回落为预设向量。');
-    stainPair = profile.stains!;
-    matrix = buildStainMatrix(stainPair[0], stainPair[1]);
-  }
+  const { matrix, fallback } = resolveStainMatrix(profileId, input.stainOverride);
+  if (fallback) warnings.push('自定义染色向量近乎共线，已回落为预设向量。');
   const quantified = extractStainChannel(pixels, matrix, profile.quantifyChannel);
   const nuclearSource = extractStainChannel(pixels, matrix, 0);
 
@@ -114,7 +117,7 @@ export function analyzeStainImage(input: EngineInput): StainEngineResult {
     if (threshold.mode === 'control') {
       warnings.push('对照片尚未标定，本次使用 Otsu 自动阈值。');
     }
-    thresholdUsed = computeAutoThreshold(histogram256(quantified), threshold.method);
+    thresholdUsed = computeAutoThreshold(histogram256(quantified), threshold.mode === 'control' ? 'otsu' : threshold.method);
   }
   const sepHist = histogram256(quantified);
   const otsuT = computeAutoThreshold(sepHist, 'otsu');
@@ -258,6 +261,11 @@ export function analyzeStainImage(input: EngineInput): StainEngineResult {
   return {
     overall,
     ...(input.includeNuclei ? { nuclei: nucleusList } : {}),
+    ...(input.includeStainReview ? { stainReview: {
+      counterstain: Uint8ClampedArray.from(nuclearSource),
+      correctedSignal: Uint8ClampedArray.from(quantified),
+      nuclei: nucleusList,
+    } } : {}),
     perRoi,
     thresholdUsed,
     nuclearThresholdUsed,

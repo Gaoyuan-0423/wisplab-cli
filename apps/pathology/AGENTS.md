@@ -12,7 +12,7 @@
 
 - 阈值**整图算一次套全部 ROI**；逐 ROI 独立 Otsu 是已知错误口径（假差可达 33pp）。
 - 去卷积是 **Ruifrok 求逆法**（`buildStainMatrix`：单位化向量按列组矩阵 + 叉积残差行 + 逆矩阵第二行），不要改用归一化内积——会把苏木精串扰计入 DAB（阈值系统性偏高）。
-- 膜/质标记读 **H-score**（`hScoreFromNuclei`，阳性 OD 区间三等分 1/2/3 分），labeling index 只对核标记有意义。
+- **核强度 H-score**（`hScoreFromNuclei`）按核内平均 OD 在阳性区间的三等分计 1/2/3 分。核标记可读 labeling index；解读膜或胞质信号时须另外确认测量区域。
 - 对照片标定（`controlThresholdFromChannel`，默认假阳率 0.001）优先于逐图 Otsu；弥漫背景图必须用它或核级指标。
 - 泳道/ROI 提议是半自动设计；4060 类弱染色图仅解析出强泳道属预期，如实报告解析数。
 - 解码只收 8/16 位无符号 TIFF/PNG，其余显式拒绝，不要加自动转换。

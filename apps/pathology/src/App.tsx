@@ -1,16 +1,16 @@
+import type { IfExperiment } from './core/if-experiment.ts';
 import { connectProjectAdapter } from './project-archive';
 import { analysisSettings, emptySources, exportPathologyProject, importPathologyProject, savedAnalysis, type LocalProject, type ProjectView } from './project-io';
 import { tError, t, useLanguage, setLanguage, withLanguage } from './i18n.ts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { get, set } from 'idb-keyval';
 import { runAnalysis } from './core/analysis-client.ts';
-import { compareGroups } from './core/analysis/statistics.ts';
 import { evaluateDiagnostics } from './core/advisor.ts';
 import { generateMethodsEn, generateMethodsZh } from './core/methods.ts';
-import { groupsFromSamples } from './core/api.ts';
-import { controlThresholdFromChannel } from './core/analysis/calibrate.ts';
-import { histogram256, percentileFromHist } from './core/analysis/threshold.ts';
-import { extractDabChannel } from './core/image/color.ts';
+import { summarizeSpecimens } from './core/specimen-summary.ts';
+import { compareSampleGroups, groupsFromSamples } from './core/api.ts';
+import { calibrateStainControl, needsControlRecalibration } from './core/analysis/calibrate.ts';
+import StainReviewPanel from './ui/StainReviewPanel.tsx';
 import { decodeImageFile } from './core/image/decode.ts';
 import {
   createEmptyProject,
@@ -42,6 +42,8 @@ import SceneSelector from './ui/SceneSelector.tsx';
 import { sceneForProfile, type AnalysisScene } from './ui/analysis-scenes.ts';
 import UploadPanel from './ui/UploadPanel.tsx';
 
+const IfIntensityWorkspace = lazy(() => import('./ui/IfIntensityWorkspace.tsx'));
+
 const STORAGE_KEY = 'pathology-workbench:project:v1';
 const suiteHost = window.location.hostname.toLowerCase();
 const isDesktop = window.location.protocol === 'app:' || (window as Window & { wispLabDesktop?: { isDesktop?: boolean } }).wispLabDesktop?.isDesktop === true;
@@ -52,6 +54,19 @@ const suiteLinks = {
   pathology: isDesktop ? 'app://wisplab/pathology/' : isWispLab ? 'https://pathology.wisplab.top/' : './',
   pcr: isDesktop ? 'app://wisplab/pcr/' : isWispLab ? 'https://pcr.wisplab.top/' : 'https://gaoyuan-0423.github.io/pcr-workbench/',
 };
+
+function restoreSampleProfiles(project: LocalProject) {
+  return (project.samples ?? []).map(s => {
+    const settings = project.sources?.samples[s.id]?.settings;
+    return !s.profileId && settings ? { ...s, profileId: settings.profileId } : s;
+  });
+}
+
+const legacyControlWarning = '旧项目的对照片按默认 DAB 向量标定，请用当前设置重新标定。';
+function restoreActiveControl(project: LocalProject) {
+  if (!project.threshold || !needsControlRecalibration(project.profileId, project.stainOverrides?.[project.profileId] ?? null, project.threshold)) return project;
+  return { ...project, threshold: { ...project.threshold, controlThreshold: null, controlImageName: null } };
+}
 
 type Status = { kind: 'idle' | 'busy' | 'error' | 'ok'; message: string };
 type DrawMode = 'none' | 'roi' | 'line';
@@ -102,11 +117,11 @@ export default function App() {
   const [project, setProject] = useState<LocalProject>(createEmptyProject);
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: 'idle', message: '' });
-  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
   const [drawMode, setDrawMode] = useState<DrawMode>('none');
   const [calibrating, setCalibrating] = useState(false);
+  const controlRequest = useRef(0);
   const [pendingLinePx, setPendingLinePx] = useState<number | null>(null);
   const saveTimer = useRef<number | undefined>(undefined);
   const aiModelRef = useRef<{ name: string; bytes: ArrayBuffer } | null>(null);
@@ -121,9 +136,14 @@ export default function App() {
   const userLoadedRef = useRef(false);
   const [projectGaps, setProjectGaps] = useState<string[]>([]);
   const [modelReload, setModelReload] = useState<ProjectView | null>(null);
-  const analyzedProjectRef = useRef<LocalProject | null>(null);
+  const { pixels, rois, profileId, threshold, segmentation, calibration, coloc } = project;
+  const stainOverride = project.stainOverrides[profileId] ?? null;
+  const analysisInputs = useMemo(() => ({ pixels, rois, profileId, threshold, segmentation, calibration, coloc, stainOverride, aiNonce }),
+    [pixels, rois, profileId, threshold, segmentation, calibration, coloc, stainOverride, aiNonce]);
+  const [completed, setCompleted] = useState<{ inputs: typeof analysisInputs; result: AnalysisResult } | null>(null);
+  const analysis = completed?.inputs === analysisInputs ? completed.result : null;
   const snapshotRef = useRef<{ project: LocalProject; analysis: AnalysisResult | null; view: ProjectView } | null>(null);
-  snapshotRef.current = { project, analysis: analyzedProjectRef.current && ['pixels', 'rois', 'profileId', 'threshold', 'segmentation', 'calibration', 'coloc', 'stainOverrides'].every((key) => analyzedProjectRef.current![key as keyof LocalProject] === project[key as keyof LocalProject]) ? analysis : null, view: { showOverlay, statsMetric, lastStainProfile: lastStainProfile.current, modelName: aiModelName ?? modelReload?.modelName ?? null, modelRequested: aiUseState || Boolean(modelReload?.modelRequested) } };
+  snapshotRef.current = { project, analysis, view: { showOverlay, statsMetric, lastStainProfile: lastStainProfile.current, modelName: aiModelName ?? modelReload?.modelName ?? null, modelRequested: aiUseState || Boolean(modelReload?.modelRequested) } };
 
 
   useEffect(() => {
@@ -136,10 +156,13 @@ export default function App() {
             setShowOverlay(saved.restoredView.showOverlay); setStatsMetric(saved.restoredView.statsMetric); setModelReload(saved.restoredView);
           }
           if (sceneForProfile(saved.profileId) === 'stain') lastStainProfile.current = saved.profileId;
+          const active = restoreActiveControl(saved);
+          if (active !== saved) setProjectGaps([legacyControlWarning]);
           setProject({
             ...createEmptyProject(),
-            ...saved,
-            threshold: { ...DEFAULT_THRESHOLD, ...saved.threshold },
+            ...active,
+            samples: restoreSampleProfiles(active),
+            threshold: { ...DEFAULT_THRESHOLD, ...active.threshold },
             segmentation: { ...DEFAULT_SEGMENTATION, ...saved.segmentation },
             coloc: { ...DEFAULT_COLOC, ...saved.coloc },
             stainOverrides: saved.stainOverrides ?? {},
@@ -155,16 +178,16 @@ export default function App() {
     if (!loaded) return;
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
-      void set(STORAGE_KEY, { ...project, restoredView: snapshotRef.current?.view });
+      void set(STORAGE_KEY, { ...project, restoredView: snapshotRef.current?.view }).catch(() =>
+        setStatus({ kind: 'error', message: t('本机存储空间不足或不可用，请导出项目副本。') }));
     }, 600);
     return () => window.clearTimeout(saveTimer.current);
   }, [project, loaded, showOverlay, statsMetric, aiModelName, aiUseState]);
 
-  const { pixels, rois, profileId, threshold, segmentation, calibration, coloc } = project;
-  const stainOverride = project.stainOverrides[profileId] ?? null;
   useEffect(() => {
+    const { pixels, rois, profileId, threshold, segmentation, calibration, coloc, stainOverride } = analysisInputs;
     if (!pixels) {
-      setAnalysis(null);
+      setCompleted(null);
       setAnalyzing(false);
       return;
     }
@@ -178,12 +201,11 @@ export default function App() {
             ? aiModelRef.current
             : null,
       };
-      void runAnalysis(pixels, rois, profileId, threshold, segmentation, calibration, coloc, stainOverride, ai).then((result) => {
+      void runAnalysis(pixels, rois, profileId, threshold, segmentation, calibration, coloc, stainOverride, ai, true).then((result) => {
         if (!active) return;
         if (result.aiModelLoaded) lastLoadedModelRef.current = result.aiModelLoaded;
         setAiActive(result.aiUsed);
-        analyzedProjectRef.current = project;
-        setAnalysis(result);
+        setCompleted({ inputs: analysisInputs, result });
         setAnalyzing(false);
       });
     }, 400);
@@ -191,7 +213,7 @@ export default function App() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [pixels, rois, profileId, threshold, segmentation, calibration, coloc, stainOverride, aiNonce]);
+  }, [analysisInputs]);
 
   const handleFile = useCallback(async (file: File) => {
     userLoadedRef.current = true;
@@ -229,40 +251,35 @@ export default function App() {
 
   const handleCalibrateControl = useCallback(
     async (file: File) => {
+      const request = ++controlRequest.current;
       setCalibrating(true);
       try {
         const decoded = await decodeImageFile(file);
-        const dab = extractDabChannel(decoded.pixels);
-        const bg = percentileFromHist(histogram256(dab), project.threshold.backgroundPercentile);
-        for (let i = 0; i < dab.length; i += 1) {
-          const v = dab[i] - bg;
-          dab[i] = v > 0 ? v : 0;
-        }
-        const controlThreshold = controlThresholdFromChannel(
-          dab,
-          project.threshold.controlFalsePositiveRate,
-        );
+        if (request !== controlRequest.current) return;
+        const controlThreshold = calibrateStainControl(decoded.pixels, profileId, stainOverride, threshold);
         setProject((prev) => ({
           ...prev,
           sources: { ...(prev.sources ?? emptySources()), control: file },
           threshold: {
             ...prev.threshold,
             controlThreshold,
+            controlProfileId: profileId,
             controlImageName: file.name,
             mode: 'control',
           },
         }));
         setStatus({ kind: 'ok', message: `对照片标定完成：阈值 ${controlThreshold}` });
       } catch (error) {
+        if (request !== controlRequest.current) return;
         setStatus({
           kind: 'error',
           message: error instanceof Error ? error.message : String(error),
         });
       } finally {
-        setCalibrating(false);
+        if (request === controlRequest.current) setCalibrating(false);
       }
     },
-    [project.threshold.backgroundPercentile, project.threshold.controlFalsePositiveRate],
+    [profileId, stainOverride, threshold],
   );
 
   const batchCancelRef = useRef(false);
@@ -291,8 +308,9 @@ export default function App() {
       aiModelRef.current = null; lastLoadedModelRef.current = null; useAiRef.current = false;
       setAiModelName(null); setAiUseState(false); setAiActive(false); setModelReload(result.view);
       lastStainProfile.current = result.view.lastStainProfile;
-      setProject({ ...result.project, restoredView: result.view }); setAnalysis(null); setShowOverlay(result.view.showOverlay); setStatsMetric(result.view.statsMetric);
-      setDrawMode('none'); setPendingLinePx(null); setProjectGaps(result.completeness); setLoaded(true); setAiNonce((n) => n + 1);
+      const active = restoreActiveControl(result.project);
+      setProject({ ...active, samples: restoreSampleProfiles(active), restoredView: result.view }); setCompleted(null); setShowOverlay(result.view.showOverlay); setStatsMetric(result.view.statsMetric);
+      setDrawMode('none'); setPendingLinePx(null); setProjectGaps(active === result.project ? result.completeness : [...result.completeness, legacyControlWarning]); setLoaded(true); setAiNonce((n) => n + 1);
       setStatus({ kind: 'ok', message: '项目已恢复；历史缺失附件不会自动补全。' });
     },
     });
@@ -350,6 +368,7 @@ export default function App() {
               ...prev.samples,
               {
                 id: sampleId,
+                profileId: config.profileId,
                 name: file.name.replace(/\.[^.]+$/, ''),
                 group,
                 imageName: file.name,
@@ -374,6 +393,7 @@ export default function App() {
   );
 
   const clearImage = useCallback(() => {
+    ++controlRequest.current; setCalibrating(false);
     userLoadedRef.current = true; setProjectGaps([]); setModelReload(null);
     setProject(createEmptyProject());
     setDrawMode('none');
@@ -382,7 +402,12 @@ export default function App() {
   }, []);
 
   const patchThreshold = useCallback((patch: Partial<ThresholdConfig>) => {
-    setProject((prev) => ({ ...prev, threshold: { ...prev.threshold, ...patch } }));
+    setProject((prev) => {
+      const affectsCalibration = (patch.backgroundPercentile !== undefined && patch.backgroundPercentile !== prev.threshold.backgroundPercentile)
+        || (patch.controlFalsePositiveRate !== undefined && patch.controlFalsePositiveRate !== prev.threshold.controlFalsePositiveRate);
+      const reset = affectsCalibration ? { controlThreshold: null, controlImageName: null } : {};
+      return { ...prev, threshold: { ...prev.threshold, ...patch, ...reset } };
+    });
   }, []);
 
   const patchColoc = useCallback((patch: Partial<ColocConfig>) => {
@@ -394,7 +419,7 @@ export default function App() {
       const next = { ...prev.stainOverrides };
       if (pair === null) delete next[profileId];
       else next[profileId] = pair;
-      return { ...prev, stainOverrides: next };
+      return { ...prev, stainOverrides: next, threshold: { ...prev.threshold, controlThreshold: null, controlImageName: null } };
     });
   }, []);
 
@@ -427,6 +452,7 @@ export default function App() {
         ...prev.samples,
         {
           id: sampleId,
+          profileId: prev.profileId,
           name: `S${prev.samples.length + 1} ${project.image!.name}`,
           group,
           imageName: project.image!.name,
@@ -438,7 +464,7 @@ export default function App() {
     setStatus({ kind: 'ok', message: `已加入样本库（分组：${group}）` });
   }, [analysis, project.image]);
 
-  const updateSample = useCallback((id: string, patch: { group?: string; name?: string }) => {
+  const updateSample = useCallback((id: string, patch: { group?: string; name?: string; specimenId?: string }) => {
     setProject((prev) => ({
       ...prev,
       samples: prev.samples.map((sample) => (sample.id === id ? { ...sample, ...patch } : sample)),
@@ -454,8 +480,8 @@ export default function App() {
   function selectProfile(nextProfile: StainProfileId) {
     if (nextProfile === project.profileId) return;
     if (sceneForProfile(nextProfile) === 'stain') lastStainProfile.current = nextProfile;
-    setAnalysis(null);
-    setProject((prev) => ({ ...prev, profileId: nextProfile }));
+    setCompleted(null);
+    setProject((prev) => ({ ...prev, profileId: nextProfile, threshold: { ...prev.threshold, controlThreshold: null, controlImageName: null } }));
   }
 
   function selectScene(nextScene: AnalysisScene) {
@@ -463,12 +489,17 @@ export default function App() {
     selectProfile(nextProfile);
   }
 
+  const intensityReport = useRef<IfExperiment | null>(null);
+  const onIntensityReport = useCallback((report: IfExperiment | null) => { intensityReport.current = report; }, []);
+
   // 程序化 API：控制台/脚本可调用（只读 + 报告导出）
   const reportRef = useRef<{ json: () => unknown } | null>(null);
   reportRef.current = {
     json: () => {
-      const groups = groupsFromSamples({ samples: project.samples, metric: statsMetric });
-      const stats = groups.length >= 2 ? compareGroups(groups) : null;
+      if (isColoc && project.ifTask === 'intensity')
+        return { generatedAt: new Date().toISOString(), profile: 'if_intensity', report: intensityReport.current };
+      const groups = groupsFromSamples({ samples: project.samples, metric: statsMetric, mode: project.sampleUnitMode });
+      const stats = compareSampleGroups(groups);
       const diagnostics = evaluateDiagnostics({ project, result: analysis, qc: analysis?.qc ?? null, statsReport: stats });
       return {
         generatedAt: new Date().toISOString(),
@@ -476,6 +507,8 @@ export default function App() {
         profile: project.profileId,
         metrics: analysis?.overall ?? null,
         samples: project.samples,
+        sampleUnitMode: project.sampleUnitMode ?? 'image',
+        ...(project.sampleUnitMode === 'specimen' && { specimenSummary: summarizeSpecimens(project.samples, statsMetric) }),
         statistics: stats,
         diagnostics,
         methods: { zh: generateMethodsZh(project, analysis), en: generateMethodsEn(project, analysis) },
@@ -506,7 +539,7 @@ export default function App() {
           {t("WispLab实验数据分析")}
         </a>
       </div>
-      {projectGaps.length > 0 && <section className="panel" role="status"><strong>{t('项目完整性说明')}</strong><ul>{projectGaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul></section>}
+      {projectGaps.length > 0 && <section className="panel" role="status"><strong>{t('项目完整性说明')}</strong><ul>{projectGaps.map((gap, index) => <li key={index}>{t(gap)}</li>)}</ul></section>}
       {modelReload?.modelName && <section className="panel" role="status">{t('项目使用过 AI 模型，请重新载入本机模型后复核结果。')} {modelReload.modelName}</section>}
       <header className="app-header">
         <a className="app-brand" href={withLanguage("./")} aria-label={t("Pathology Workbench 病理工作台")}>
@@ -531,7 +564,15 @@ export default function App() {
         </div>
       </header>
       <SceneSelector scene={scene} disabled={switchingDisabled} onChange={selectScene} />
-      <main className="app-main">
+      {isColoc && <nav className="if-task-bar" aria-label={t('免疫荧光分析任务')}>
+        {(['coloc', 'intensity'] as const).map(task => <button key={task} aria-pressed={(project.ifTask ?? 'coloc') === task}
+          onClick={() => setProject(prev => ({ ...prev, ifTask: task }))}>{t(task === 'coloc' ? '双通道共定位' : '荧光强度、统计与排版')}</button>)}
+      </nav>}
+      {isColoc && project.ifTask === 'intensity' ? <Suspense fallback={<p role="status">{language === 'en' ? 'Loading…' : '正在载入…'}</p>}>
+        <IfIntensityWorkspace ifStatsSettings={project.ifStatsSettings} ifFigureSettings={project.ifFigureSettings}
+          onSettings={settings => setProject(prev => ({ ...prev, ...settings }))} onReportChange={onIntensityReport} fields={project.ifFields} currentFile={project.sources?.main}
+          onChange={change => setProject(prev => ({ ...prev, ifFields: change(prev.ifFields ?? []) }))}/>
+      </Suspense> : <main className="app-main">
         <div className="canvas-column">
           <div className="workspace-heading"><div><p className="section-eyebrow">{t("图像工作区")}</p><h2>{t("图像与定量结果")}</h2></div><span className="profile-badge">{t(getStainProfile(project.profileId).label)}</span></div>
           <UploadPanel
@@ -549,6 +590,9 @@ export default function App() {
             onLineDrawn={setPendingLinePx}
           />
           <div className="workspace-caption"><span>{project.image ? project.image.name : t('支持病理染色、免疫组化与免疫荧光图像')}</span><span>{t("滚轮缩放 · 拖动平移")}</span></div>
+          {!isColoc && project.pixels && project.image && analysis?.stainReview && !analyzing &&
+            <StainReviewPanel pixels={project.pixels} image={project.image} rois={project.rois} profile={activeProfile}
+              result={analysis} language={language}/>}
           <div className="analysis-results"><ResultsPanel result={analysis} running={analyzing} hasImage={hasImage} /></div>
         </div>
         <aside className="side-panel">
@@ -611,9 +655,10 @@ export default function App() {
               stainVectors={stainOverride ?? getStainProfile(project.profileId).stains}
               presetVectors={getStainProfile(project.profileId).stains}
               onVectorsChange={(pair) => setStainOverride(project.profileId, pair)}
-              disabled={!hasImage || analyzing}
+              disabled={!hasImage || analyzing || calibrating}
               onThresholdChange={patchThreshold}
               onSegmentationChange={patchSegmentation}
+              previousControl={project.sources?.control ?? null}
               onCalibrateControl={(file) => void handleCalibrateControl(file)}
               calibrating={calibrating}
               showOverlay={showOverlay}
@@ -661,6 +706,7 @@ export default function App() {
             statsMetric={statsMetric}
             canAddSample={Boolean(analysis) && !isColoc}
             disabled={analyzing}
+            onSampleUnitMode={sampleUnitMode => setProject(prev => ({ ...prev, sampleUnitMode }))}
             onAddSample={addSample}
             onUpdateSample={updateSample}
             onDeleteSample={(id) =>
@@ -677,7 +723,7 @@ export default function App() {
             onStatus={(message, kind) => setStatus({ kind, message })}
           />
         </aside>
-      </main>
+      </main>}
     </div>
   );
 }

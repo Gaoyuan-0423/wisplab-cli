@@ -31,6 +31,7 @@ export function runAnalysis(
   coloc: ColocConfig,
   stainOverride: [Vec3, Vec3] | null,
   ai: { useAi: boolean; model: { name: string; bytes: ArrayBuffer } | null },
+  includeStainReview = false,
 ): Promise<AnalysisResult> {
   const requestId = nextRequestId;
   nextRequestId += 1;
@@ -39,6 +40,7 @@ export function runAnalysis(
   });
   const request: AnalysisRequest = {
     requestId,
+    includeStainReview,
     pixels,
     rois,
     profileId,

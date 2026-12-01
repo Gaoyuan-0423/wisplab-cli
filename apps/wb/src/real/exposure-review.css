@@ -1,0 +1,67 @@
+.wb-exposure-review {
+  border: 1px solid #ccd8d0;
+  border-radius: 8px;
+  padding: 12px 15px;
+  margin: 12px 0;
+}
+.wb-exposure-review summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.wb-exposure-review :is(h4, p) {
+  margin: 10px 0;
+}
+.wb-exposures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 10px;
+}
+.wb-exposure-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  min-width: 0;
+  border: 1px solid #d2dbd4;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.wb-exposure-card small {
+  color: #456050;
+}
+.wb-exposure-card canvas {
+  width: 100%;
+  height: 68px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #f4f6f5;
+}
+.wb-exposure-card button {
+  align-self: start;
+  margin-top: auto;
+}
+.wb-profile {
+  max-width: 680px;
+}
+.wb-profile svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font:
+    12px Arial,
+    sans-serif;
+  fill: #34493b;
+}
+.wb-profile-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 0.85rem;
+}
+.wb-profile-key i {
+  display: inline-block;
+  width: 16px;
+  height: 3px;
+  vertical-align: middle;
+  margin-right: 4px;
+}

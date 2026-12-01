@@ -35,6 +35,8 @@ export interface ImageAnalysis {
   signal: Signal;
   reviewed: boolean;
   excluded: boolean;
+  /** Source confirmed for competing technical exposures, including the chosen image itself. */
+  exposureSourceId?: string;
   note: string;
   analysisError: string;
   revision: number;
@@ -64,8 +66,7 @@ export type NormalizationPolicy =
  * src/real/rolling-ball.ts) and carries its radius.
  */
 export type BackgroundCorrection =
-  | { kind: "local" }
-  | { kind: "rolling-ball"; radius: number };
+  { kind: "local" } | { kind: "rolling-ball"; radius: number };
 export interface RealProject {
   format: "blot-workbench-real";
   version: 1;
@@ -185,6 +186,9 @@ function snapshot(image: RealImage, reason: string): RealImageHistory {
     signal: image.signal,
     reviewed: image.reviewed,
     excluded: image.excluded,
+    ...(image.exposureSourceId
+      ? { exposureSourceId: image.exposureSourceId }
+      : {}),
     note: image.note,
     analysisError: image.analysisError,
     revision: image.revision,
@@ -731,7 +735,9 @@ function validatePairedPairs(pairs: PairedLanePair[]): PairedLanePair[] {
   return checked;
 }
 
-export type RealImagePatch = Partial<Omit<ImageAnalysis, "revision">>;
+export type RealImagePatch = Partial<
+  Omit<ImageAnalysis, "revision" | "exposureSourceId">
+>;
 export function updateRealImage(
   project: RealProject,
   imageId: string,
@@ -768,22 +774,42 @@ export function updateRealImage(
   const analyticalChange = changedKeys.some(
     (key) => key !== "note" && key !== "reviewed",
   );
+  const selectionChanged = changedKeys.some((key) =>
+    [
+      "protein",
+      "role",
+      "replicate",
+      "membrane",
+      "exposure",
+      "excluded",
+    ].includes(key),
+  );
+  const priorSource = selectionChanged ? image.exposureSourceId : undefined;
   const own = revise(
     image,
     {
       ...patch,
+      ...(priorSource
+        ? { exposureSourceId: undefined, excluded: patch.excluded ?? false }
+        : {}),
       ...(patch.regions ? { analysisError: patch.analysisError ?? "" } : {}),
       ...(analyticalChange ? { reviewed: false } : {}),
     },
     "image-updated",
   );
   const pairMatches = (target: RealImage, reference: RealImage) =>
-    target.replicate === reference.replicate &&
-    target.membrane === reference.membrane;
+    pairKey(target) === pairKey(reference);
   const updated = markUpdated(
     project,
     project.images.map((entry) => {
       if (entry.id === imageId) return own;
+      if (priorSource && entry.exposureSourceId === priorSource) {
+        return revise(
+          entry,
+          { exposureSourceId: undefined, excluded: false, reviewed: false },
+          "exposure-selection-cleared",
+        );
+      }
       if (
         (image.role === "reference" || own.role === "reference") &&
         changedKeys.some((key) => key !== "note") &&
@@ -874,6 +900,23 @@ export function analyzeAll(project: RealProject, force = false): RealProject {
   return next;
 }
 
+/** All WB measurements and review tables use the same source-pixel correction. */
+export function measureImageRegion(
+  image: RealImage,
+  region: LaneRegion,
+  correction?: BackgroundCorrection,
+): LaneMeasurement {
+  const raster = imageRaster(image);
+  return correction?.kind === "rolling-ball"
+    ? measureRegionRollingBall(
+        raster,
+        region,
+        image.signal,
+        cachedRollingBallBackground(raster, correction.radius, image.signal),
+      )
+    : measureRegion(raster, region, image.signal);
+}
+
 function measurement(
   project: RealProject,
   image: RealImage,
@@ -882,20 +925,11 @@ function measurement(
   const region = image.regions.find((entry) => entry.lane === lane);
   if (!region) return null;
   try {
-    const correction = project.backgroundCorrection;
-    const result =
-      correction?.kind === "rolling-ball"
-        ? measureRegionRollingBall(
-            imageRaster(image),
-            region,
-            image.signal,
-            cachedRollingBallBackground(
-              imageRaster(image),
-              correction.radius,
-              image.signal,
-            ),
-          )
-        : measureRegion(imageRaster(image), region, image.signal);
+    const result = measureImageRegion(
+      image,
+      region,
+      project.backgroundCorrection,
+    );
     return {
       ...result,
       warnings: result.warnings.filter(
@@ -910,6 +944,78 @@ function measurement(
 function pairKey(image: RealImage): string {
   return JSON.stringify([image.replicate.trim(), image.membrane.trim()]);
 }
+/** Technical exposures share a source role, declared protein, experiment and membrane. */
+export function competingExposures(
+  project: RealProject,
+  image: RealImage,
+): RealImage[] {
+  if (
+    !image.replicate.trim() ||
+    !image.membrane.trim() ||
+    !normalized(image.protein)
+  )
+    return [];
+  return project.images.filter(
+    (entry) =>
+      pairKey(entry) === pairKey(image) &&
+      entry.role === image.role &&
+      normalized(entry.protein) === normalized(image.protein),
+  );
+}
+
+export function selectExposureSource(
+  project: RealProject,
+  imageId: string,
+): RealProject {
+  const source = project.images.find((image) => image.id === imageId);
+  ensure(source, "Image not found / 找不到图像");
+  ensure(
+    !source.excluded || !!source.exposureSourceId,
+    "Manually excluded image / 此图已由用户排除",
+  );
+  const peers = competingExposures(project, source);
+  ensure(
+    peers.length > 1,
+    "No competing exposures for this source / 当前来源没有同组曝光",
+  );
+  const managed = new Set(
+    peers
+      .filter((image) => !image.excluded || !!image.exposureSourceId)
+      .map((image) => image.id),
+  );
+  const changed = project.images.some(
+    (image) =>
+      managed.has(image.id) &&
+      (image.exposureSourceId !== source.id ||
+        image.excluded !== (image.id !== source.id)),
+  );
+  if (!changed) return project;
+  return markUpdated(
+    project,
+    project.images.map((image) => {
+      if (managed.has(image.id)) {
+        const excluded = image.id !== source.id;
+        if (image.excluded === excluded && image.exposureSourceId === source.id)
+          return image;
+        return revise(
+          image,
+          { excluded, exposureSourceId: source.id, reviewed: false },
+          `exposure-source:${source.id}`,
+        );
+      }
+      if (
+        source.role === "reference" &&
+        image.role === "target" &&
+        image.reviewed &&
+        pairKey(image) === pairKey(source)
+      ) {
+        return revise(image, { reviewed: false }, "reference-exposure-changed");
+      }
+      return image;
+    }),
+  );
+}
+
 const distinct = (messages: string[]) => [...new Set(messages)];
 function requiresAttention(warning: string): boolean {
   return !/^(?:(?:Control target|Control reference|Reference): )?(?:RGB_MEAN_INTENSITY|OPAQUE_ALPHA_IGNORED|WHITE_IS_ZERO_INVERTED|METADATA_SUBDIRECTORIES_IGNORED)$/.test(
@@ -1101,7 +1207,9 @@ export function results(project: RealProject): RealResult[] {
         ? measurement(project, target, controlLane)
         : null;
       const referenceControl =
-        reference && controlLane ? measurement(project, reference, controlLane) : null;
+        reference && controlLane
+          ? measurement(project, reference, controlLane)
+          : null;
       if (!targetControl || !referenceControl)
         blockRow(
           "Control band/background regions are missing / 缺少对照条带或背景区域",
@@ -1136,7 +1244,9 @@ export function results(project: RealProject): RealResult[] {
           ? targetControl.net / referenceControl.net
           : null;
       const measured = measurement(project, target, lane);
-      const measuredReference = reference ? measurement(project, reference, lane) : null;
+      const measuredReference = reference
+        ? measurement(project, reference, lane)
+        : null;
       if (!measured || !measuredReference) {
         blocked = true;
         warnings.push(
@@ -1587,7 +1697,7 @@ export function exportRealStatisticsCsv(project: RealProject): string {
   return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 
-function csvCell(value: string | number | null): string {
+export function csvCell(value: string | number | null): string {
   let text = value === null ? "" : String(value);
   if (
     typeof value === "string" &&
@@ -1753,7 +1863,9 @@ export function exportRealCsv(project: RealProject): string {
       referenceMeasurement?.area ?? null,
       referenceMeasurement?.backgroundMean ?? null,
       controlLane || null,
-      controlLane ? (measurement(project, image, controlLane)?.net ?? null) : null,
+      controlLane
+        ? (measurement(project, image, controlLane)?.net ?? null)
+        : null,
       reference && controlLane
         ? (measurement(project, reference, controlLane)?.net ?? null)
         : null,
@@ -1804,6 +1916,7 @@ const analysisSchema = z
     signal: z.enum(["dark", "light"]),
     reviewed: z.boolean(),
     excluded: z.boolean(),
+    exposureSourceId: identifier.optional(),
     note: z.string().max(10000),
     analysisError: z.string().max(1000).default(""),
     revision: z.number().int().min(1).max(1000000),
@@ -1834,7 +1947,11 @@ const backgroundCorrectionSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("rolling-ball"),
-      radius: z.number().int().min(ROLLING_BALL_RADIUS_RANGE.min).max(ROLLING_BALL_RADIUS_RANGE.max),
+      radius: z
+        .number()
+        .int()
+        .min(ROLLING_BALL_RADIUS_RANGE.min)
+        .max(ROLLING_BALL_RADIUS_RANGE.max),
     })
     .strict(),
 ]);
@@ -1914,6 +2031,7 @@ function candidateAnalysis(image: ImageAnalysis): ImageAnalysis {
     signal,
     reviewed,
     excluded,
+    exposureSourceId,
     note,
     analysisError,
     revision,
@@ -1928,6 +2046,7 @@ function candidateAnalysis(image: ImageAnalysis): ImageAnalysis {
     signal,
     reviewed,
     excluded,
+    ...(exposureSourceId ? { exposureSourceId } : {}),
     note,
     analysisError,
     revision,
@@ -2025,6 +2144,21 @@ async function validateProject(value: unknown): Promise<RealProject> {
       image.regions.every((region) => region.lane <= project.laneLabels.length),
       "Region references an unknown lane / 区域引用的泳道不存在",
     );
+    if (image.exposureSourceId) {
+      const source = project.images.find(
+        (entry) => entry.id === image.exposureSourceId,
+      );
+      ensure(
+        source &&
+          source.exposureSourceId === source.id &&
+          !source.excluded &&
+          image.excluded === (image.id !== source.id) &&
+          competingExposures(project, source).some(
+            (peer) => peer.id === image.id,
+          ),
+        "Invalid exposure source relationship / 曝光来源关联无效",
+      );
+    }
     let previous = 0;
     for (const old of image.history) {
       ensure(

@@ -3,11 +3,11 @@
  * 纯管线在 core/analysis/engine.ts（与程序化 API 共用同一实现）。
  * 通过 requestId 丢弃过期结果；UI 持有最新请求即可。
  */
-import { buildStainMatrix, extractStainChannel } from './image/color.ts';
+import { resolveStainMatrix } from './analysis/calibrate';
+import { extractStainChannel } from './image/color.ts';
 import { analyzeColocImage, analyzeStainImage } from './analysis/engine.ts';
 import { probToMask } from './ai/prepost.ts';
 import { ensureSession, cachedModelName, inferNucleiProb } from './ai/session.ts';
-import { getStainProfile } from './types.ts';
 import type {
   AnalysisResult,
   Calibration,
@@ -21,6 +21,7 @@ import type {
 
 export interface AnalysisRequest {
   requestId: number;
+  includeStainReview?: boolean;
   pixels: ImageData;
   rois: Roi[];
   profileId: StainProfileId;
@@ -37,7 +38,7 @@ interface WorkerScope {
 }
 
 const workerSelf = self as unknown as WorkerScope & {
-  postMessage: (message: AnalysisResult) => void;
+  postMessage: (message: AnalysisResult, transfer?: Transferable[]) => void;
 };
 
 workerSelf.onmessage = async (event) => {
@@ -45,7 +46,8 @@ workerSelf.onmessage = async (event) => {
   const result = request.profileId === 'if_coloc'
     ? runColoc(request)
     : await runStain(request);
-  workerSelf.postMessage(result);
+  const review = result.stainReview;
+  workerSelf.postMessage(result, review ? [review.counterstain.buffer as ArrayBuffer, review.correctedSignal.buffer as ArrayBuffer] : []);
 };
 
 function runColoc(request: AnalysisRequest): AnalysisResult {
@@ -83,16 +85,7 @@ async function runStain(request: AnalysisRequest): Promise<AnalysisResult> {
         await ensureSession(request.ai.model.name, request.ai.model.bytes);
       }
       // 核分割源：第一染色通道（0–255），与引擎取法一致
-      const profile = getStainProfile(request.profileId);
-      const pair = request.stainOverride ?? profile.stains!;
-      let matrixPair = pair;
-      let matrix: ReturnType<typeof buildStainMatrix>;
-      try {
-        matrix = buildStainMatrix(matrixPair[0], matrixPair[1]);
-      } catch {
-        matrixPair = profile.stains!;
-        matrix = buildStainMatrix(matrixPair[0], matrixPair[1]);
-      }
+      const { matrix } = resolveStainMatrix(request.profileId, request.stainOverride);
       const nuclearSource = extractStainChannel(request.pixels, matrix, 0);
       const prob = await inferNucleiProb(nuclearSource, request.pixels.width, request.pixels.height);
       aiMask = probToMask(prob, 0.5);
@@ -112,6 +105,7 @@ async function runStain(request: AnalysisRequest): Promise<AnalysisResult> {
     calibration: request.calibration,
     stainOverride: request.stainOverride,
     aiMask,
+    includeStainReview: request.includeStainReview,
   });
 
   return {
@@ -128,6 +122,7 @@ async function runStain(request: AnalysisRequest): Promise<AnalysisResult> {
     ),
     coloc: null,
     qc: engine.qc,
+    stainReview: engine.stainReview,
     aiUsed,
     aiModelLoaded,
     warnings: [...warnings, ...engine.warnings],

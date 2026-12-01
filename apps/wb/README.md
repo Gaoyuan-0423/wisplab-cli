@@ -49,6 +49,10 @@ The default figure combines bars, individual-unit points, and mean ± SD, with a
 
 The example contains **8 images, 2 batches, a target and reference at 2 exposures, and the same 6 samples representing 6 experimental units across batches**. Repeated exposures or loading do not increase the number of independent samples. [演示边界 / Demo boundaries](docs/demo-boundary.md)
 
+真实 WB 工作区的 **图版与原始数据** 支持将多行目标蛋白和内参条带与多个目标蛋白各自的定量图并排导出。论文图和带来源信息的复核图均可保存为 SVG、PNG 或可编辑 PPTX。
+
+In the real WB workspace, **Figure and source data** can place multiple target and reference strips beside the corresponding quantification charts for multiple target proteins. Export manuscript or source-annotated review layouts as SVG, PNG, or editable PowerPoint.
+
 ## 教程与首次体验 / Guides and first use
 
 开发版侧栏的 **使用教程 / User guide** 打开独立 `#guide` 页面，跟随右上角 **EN / 中文** 切换；也可以在本机应用地址后加 `#guide` 直接进入。线上 `0.1` 尚无此新入口，请使用下方仓库教程。
@@ -71,9 +75,9 @@ For a first walkthrough: load the example → check samples and exposures → re
 
 ## 尚未实现 / Not implemented
 
-任意仪器格式、可靠的无人复核分析、技术重复合并、自动跨膜校准、ANOVA/非参数及多重比较流程、发表组图排版、WB 内的免疫荧光分析及 Wisp Science 插件仍未实现。当前自动定位是需人工复核的本机候选，不代表科研准确性。
+任意仪器格式、可靠的无人复核分析、技术重复合并、自动跨膜校准、ANOVA/非参数及多重比较流程、WB 内的免疫荧光分析及 Wisp Science 插件仍未实现。当前自动定位是需人工复核的本机候选，不代表科研准确性。
 
-Arbitrary instrument formats, reliable unattended analysis, technical-replicate aggregation, automatic cross-membrane calibration, ANOVA/nonparametric/multiple-comparison workflows, publication figure composition, immunofluorescence within WB, and Wisp Science integration remain unimplemented. Local automatic proposals require human review and do not establish scientific accuracy.
+Arbitrary instrument formats, reliable unattended analysis, technical-replicate aggregation, automatic cross-membrane calibration, ANOVA/nonparametric/multiple-comparison workflows, immunofluorescence within WB, and Wisp Science integration remain unimplemented. Local automatic proposals require human review and do not establish scientific accuracy.
 
 [架构与路线图 / Architecture and roadmap](docs/architecture.md) · [批量自动设计与实施状态 / Batch design and status](https://github.com/Gaoyuan-0423/blot-workbench/blob/codex/configurable-vision-api/docs/automation-design.md)
 

@@ -44,7 +44,7 @@ test('modern discovery advertises explicit versions and modern results', async (
   assert.deepEqual(result.supportedVersions, SUPPORTED_VERSIONS);
   assert.equal(result.resultType, 'complete');
   assert.equal(result._meta['io.modelcontextprotocol/serverInfo'].version, JSON.parse(readFileSync(join(root, 'package.json'))).version);
-  assert.equal((await handle(request('tools/list'))).result.tools.length, 5);
+  assert.equal((await handle(request('tools/list'))).result.tools.length, 6);
 });
 
 test('legacy negotiation never echoes an unsupported or modern version', async (t) => {
@@ -54,7 +54,7 @@ test('legacy negotiation never echoes an unsupported or modern version', async (
   }
   assert.equal((await handle(initialize('2024-11-05'))).result.protocolVersion, '2024-11-05');
   const listed = await handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.equal(listed.result.tools.length, 5);
+  assert.equal(listed.result.tools.length, 6);
   assert.equal(listed.result.resultType, undefined);
 });
 
@@ -237,7 +237,7 @@ test('stdio drains asynchronous calls at EOF and processes both requests in orde
   copyFileSync(join(root, 'mcp-server.mjs'), join(f.dir, 'mcp-server.mjs'));
   copyFileSync(join(root, 'runtime-controls.mjs'), join(f.dir, 'runtime-controls.mjs'));
   copyFileSync(join(root, 'image-review.mjs'), join(f.dir, 'image-review.mjs'));
-  for (const name of ['pcr-groups.mjs','pcr-inference.mjs','pcr-import.mjs', 'pcr-options.mjs']) copyFileSync(join(root,name),join(f.dir,name));
+  for (const name of ['pcr-groups.mjs','schema-validation.mjs', 'if-intensity-plan.mjs', 'pcr-inference.mjs','pcr-import.mjs', 'pcr-options.mjs']) copyFileSync(join(root,name),join(f.dir,name));
   writeFileSync(join(f.dir, 'package.json'), JSON.stringify({ version: 'test', type: 'module' }));
   writeFileSync(join(f.dir, 'lib.mjs'), `export function config() { return ${JSON.stringify(f.cfg)}; }
     export async function runIhc({ coloc }) {
@@ -373,4 +373,17 @@ test('MCP preserves explicit experimental-unit assignments and rejects malformed
   }
   assert.equal((await handler(call('pcr_analyze', { files: [f.image], experimentalDesign: design, biologicalDesign: { samples: {C1:'C',T1:'T'}, controlGroup:'C' } }))).result.isError,true);
   assert.equal(f.calls.length, 1);
+});
+
+test('raw IF quantification validates both target and nuclear paths and explicit count sources', async t => {
+  const f = fixture(t);
+  f.engine.runIfIntensity = ({ plan }) => ({ plan });
+  const handle = createMcpHandler(f);
+  const field = { file: f.image, fieldId: 'F01', channel: 0, nuclearFile: f.image, nuclearChannel: 2 };
+  const submit = entry => handle(call('if_quantify', { plan: { fields: [entry] } }));
+  const good = await submit(field);
+  assert.equal(good.result.isError, false);
+  assert.equal(JSON.parse(good.result.content[0].text).plan.fields[0].nuclearFile, realpathSync(f.image));
+  for (const invalid of [{ ...field, nuclearFile: f.other }, { ...field, manualCount: 3 }, { ...field, channel: 4 }])
+    assert.equal((await submit(invalid)).result.isError, true);
 });
