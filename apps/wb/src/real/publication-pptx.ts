@@ -267,7 +267,9 @@ function readFigure(svg: string) {
       items.push({
         kind: "image",
         data,
-        name: "Quantification chart",
+        name: ["Quantification chart", node.getAttribute("data-protein")]
+          .filter(Boolean)
+          .join(" · "),
         x: bounds.x + (bounds.w - w) / 2,
         y: bounds.y + (bounds.h - h) / 2,
         w,

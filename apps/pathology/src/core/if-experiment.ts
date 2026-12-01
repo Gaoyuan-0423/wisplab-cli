@@ -1,3 +1,4 @@
+import { withIfFocusComparisons } from './if-focus.ts';
 import { holm, mean, sd, welchTTest } from './stats.ts';
 
 export const ifMetrics = ['rawMean', 'correctedMean', 'rawIntegrated', 'correctedIntegrated', 'rawPerNucleus', 'perNucleus'] as const;
@@ -170,5 +171,5 @@ export function analyzeIfExperiment(
       comparisons.forEach((c, index) => { if (c.p !== null) c.adjustedP = adjusted[index]; });
     }
   }
-  return { fields, metric, independentSamples, wells: [...wellsByKey.values()], samples, groups, comparisons, diagnostics };
+  return { fields: withIfFocusComparisons(fields), metric, independentSamples, wells: [...wellsByKey.values()], samples, groups, comparisons, diagnostics };
 }

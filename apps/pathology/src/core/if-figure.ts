@@ -19,6 +19,8 @@ export interface IfFigureSettings {
   crops: Record<string, FigureRect>;
   white: string;
   withChart: boolean;
+  physicalCrop?: { widthUm: string; heightUm: string; centers?: Record<string, { x: number; y: number }> };
+
 }
 export const defaultIfFigureSettings: IfFigureSettings = { selection: {}, crops: {}, white: '100', withChart: true };
 export interface IfFigureChart { png: string; width: number; height: number; label: string }
@@ -48,6 +50,21 @@ function validateCrop(crop: FigureRect, width: number, height: number): void {
       crop.width < 1 || crop.height < 1 || crop.x + crop.width > width || crop.y + crop.height > height) {
     throw new Error('ROI 超出原图范围 / ROI outside the source image');
   }
+}
+
+export function calibratedCrop(field: IfFigureField, widthUm: number, heightUm: number, anchor: {x: number; y: number}): FigureRect {
+  const extent = fullField(field);
+  const mpp = field.mpp;
+  if (!mpp || !Number.isFinite(mpp) || mpp <= 0) throw Error('所选视野需要已知标定 / Every selected field needs verified calibration');
+  if (![widthUm, heightUm].every(value => Number.isFinite(value) && value >= mpp)) {
+    throw Error('物理范围须至少覆盖每个视野的一个像素 / The physical window must cover at least one pixel in each field');
+  }
+  if (widthUm > extent.width * mpp || heightUm > extent.height * mpp) {
+    throw Error('物理范围超出所选视野 / The physical window exceeds a selected field');
+  }
+  const width = Math.round(widthUm / mpp), height = Math.round(heightUm / mpp);
+  return { width, height, x: Math.max(0, Math.min(extent.width - width, Math.round(anchor.x - width / 2))),
+    y: Math.max(0, Math.min(extent.height - height, Math.round(anchor.y - height / 2))) };
 }
 
 /** Linear display mapping. All channels in all selected fields use the same fraction of their native range. */
@@ -127,7 +144,7 @@ function fit(rect: FigureRect, width: number, height: number): FigureRect {
 }
 
 /** A single geometry drives both the PNG preview and editable PowerPoint objects. */
-export function layoutIfFigure(rows: IfFigureRow[], lang: Language, whiteFraction: number, chart?: IfFigureChart): FigurePage[] {
+export function layoutIfFigure(rows: IfFigureRow[], lang: Language, whiteFraction: number, chart?: IfFigureChart, physical?: {widthUm: number; heightUm: number}): FigurePage[] {
   const zh = lang === 'zh';
   const hasPair = rows.some(row => row.field.nuclei);
   const columns = hasPair ? ['target', 'nuclei', 'merge'] as const : ['target'] as const;
@@ -143,12 +160,22 @@ export function layoutIfFigure(rows: IfFigureRow[], lang: Language, whiteFractio
   const maxRowHeight = (figurePageSize.height - top - 18 - (maxRows - 1) * gap) / maxRows;
   const idealRowHeight = rows.reduce((height, row) => Math.max(height, cw * row.crop.height / row.crop.width), Math.max(90, chartHeight / maxRows));
   const rh = Math.min(idealRowHeight, maxRowHeight, 397);
+  // Pixel rounding can give slightly different physical extents. Place the
+  // cropped pixels at one shared layout-pixels/µm ratio, including across pages.
+  if (physical) for (const row of rows) {
+    if (!row.mpp || row.mpp !== row.field.mpp) throw Error('缺少一致的标定 / Missing consistent calibration');
+    const expected = calibratedCrop(row.field, physical.widthUm, physical.heightUm, row.crop);
+    if (expected.width !== row.crop.width || expected.height !== row.crop.height) throw Error('物理范围与裁剪不符 / Inconsistent physical window');
+  }
+  const pxPerUm = physical ? Math.min(...rows.map(row => Math.min(cw / (row.crop.width * row.mpp!), rh / (row.crop.height * row.mpp!)))) : null;
+  const sharedBar = physical ? figureScaleBar(Math.min(...rows.map(row => row.crop.width * row.mpp!)), 1) : undefined;
   const rowBlock = maxRows * rh + (maxRows - 1) * gap;
   const pageHeight = Math.ceil(top + rowBlock + 18);
   for (let start = 0; start < rows.length; start += figurePageSize.rows) {
     const chunk = rows.slice(start, start + figurePageSize.rows);
     const objects: FigureObject[] = [];
     const notes = [zh ? 'IF 代表图' : 'IF representative fields', (zh ? '显示上限（满量程百分比） ' : 'Display white (% of native range) ') + Number((100 * whiteFraction).toFixed(4)), zh ? '显示伪色：目标为绿，核为蓝。' : 'Display colors: target green, nuclei blue.'];
+    if (physical) notes.push(JSON.stringify({ physicalWindowUm: physical, layoutPixelsPerMicrometer: pxPerUm, calibration: 'user-verified square source pixels' }));
     columns.forEach((col, j) => objects.push({ kind: 'text', text: titles[col], size: 23, bold: true, centered: true,
       x: left + j * (cw + gap), y: 14, width: cw, height: 36 }));
     chunk.forEach(({ field, crop, mpp, images }, i) => {
@@ -159,15 +186,19 @@ export function layoutIfFigure(rows: IfFigureRow[], lang: Language, whiteFractio
       notes.push(JSON.stringify({ id: field.id, group: field.group, sample: field.sample, well: field.well, field: field.field,
         target: { file: field.target.source, channelIndex0: field.target.channel, bits: field.target.image.bitDepth },
         nuclei: field.nuclei && { file: field.nuclei.source, channelIndex0: field.nuclei.channel, bits: field.nuclei.image.bitDepth },
-        sourceWidth: field.target.image.width, sourceHeight: field.target.image.height, selectedMetricValue: field.value ?? null, roi: crop, micrometersPerPixel: mpp ?? null }));
+        sourceWidth: field.target.image.width, sourceHeight: field.target.image.height, selectedMetricValue: field.value ?? null, roi: crop, micrometersPerPixel: mpp ?? null, ...(physical && mpp ? {actualWidthUm: crop.width * mpp, actualHeightUm: crop.height * mpp} : {}) }));
       columns.forEach((col, j) => {
         const png = images[col];
         if (!png) return;
-        const rect = fit({ x: left + j * (cw + gap), y, width: cw, height: rh }, crop.width, crop.height);
+        const cellX = left + j * (cw + gap);
+        const displayW = pxPerUm && mpp ? crop.width * mpp * pxPerUm : 0;
+        const displayH = pxPerUm && mpp ? crop.height * mpp * pxPerUm : 0;
+        const rect = pxPerUm ? {x: cellX + (cw - displayW) / 2, y: y + (rh - displayH) / 2, width: displayW, height: displayH}
+          : fit({ x: cellX, y, width: cw, height: rh }, crop.width, crop.height);
         objects.push({ kind: 'image', ...rect, png, alt: [field.group, field.sample, field.field, titles[col]].join(' / ') });
-        const bar = figureScaleBar(crop.width, mpp);
+        const bar = sharedBar ?? figureScaleBar(crop.width, mpp);
         if (!bar) return;
-        const w = rect.width * bar.widthFraction;
+        const w = pxPerUm ? bar.lengthUm * pxPerUm : rect.width * bar.widthFraction;
         const inset = Math.min(9, rect.width * 0.03, rect.height * 0.05);
         const barHeight = Math.min(3, rect.height * 0.04);
         const x = rect.x + rect.width - inset - w, by = rect.y + rect.height - inset - barHeight;

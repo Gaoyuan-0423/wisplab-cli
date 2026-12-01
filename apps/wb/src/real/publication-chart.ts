@@ -1,17 +1,22 @@
 import {
   descriptiveStatistics,
   results,
+  realPairedTests,
   type RealProject,
   type RealResult,
   type RealStatistics,
 } from "./model";
-import type { PublicationSettings } from "./publication-settings";
+import {
+  selectedChartProteins,
+  type PublicationSettings,
+} from "./publication-settings";
 
 export function publicationChartData(
   project: RealProject,
   settings: PublicationSettings,
   allRows?: RealResult[],
   allSummaries?: RealStatistics[],
+  effects?: ReturnType<typeof realPairedTests>,
 ) {
   const protein = settings.chartProtein;
   if (!protein) return undefined;
@@ -64,6 +69,10 @@ export function publicationChartData(
     protein,
     style: settings.chartStyle ?? "bars",
     summaries,
+    ...(effects && {
+      pairedEffect:
+        effects.find((entry) => entry.protein === protein)?.result ?? null,
+    }),
     representativeRowIds: matched.map((row) => row.id),
     compatible: !!represented.length && matched.length === represented.length,
     plotted: included.map((row) => ({
@@ -78,6 +87,30 @@ export function publicationChartData(
       ratio: row.ratio,
     })),
   };
+}
+
+export function selectedChartData(
+  project: RealProject,
+  settings: PublicationSettings,
+  includeEffect = false,
+) {
+  const proteins = selectedChartProteins(settings);
+  if (!proteins.length) return [];
+  const rows = results(project),
+    summaries = descriptiveStatistics(project);
+  const effects =
+    includeEffect && settings.chartStyle === "effect"
+      ? realPairedTests(project)
+      : undefined;
+  return proteins.map((chartProtein) =>
+    publicationChartData(
+      project,
+      { ...settings, chartProtein },
+      rows,
+      summaries,
+      effects,
+    )!,
+  );
 }
 
 export function eligiblePublicationChartProteins(
@@ -132,10 +165,9 @@ export function readPublicationChart(
   project: RealProject,
   settings: PublicationSettings,
   language: "zh" | "en",
-  svg?: string,
+  svg: string | undefined,
+  data: NonNullable<ReturnType<typeof publicationChartData>>,
 ) {
-  if (!settings.chartProtein) return undefined;
-  const data = publicationChartData(project, settings)!;
   if (!data.compatible)
     throw new Error(
       "所选统计蛋白须与图版中参与统计的目标条带对应 / The selected protein must match target bands included in the plotted statistics.",
@@ -192,5 +224,6 @@ export function readPublicationChart(
     height: box[3],
     data: "data:image/svg+xml;base64," + btoa(binary),
     anchor: data.representativeRowIds[0],
+    protein: data.protein,
   };
 }

@@ -13,6 +13,7 @@ interface ParamsPanelProps {
   onThresholdChange: (patch: Partial<ThresholdConfig>) => void;
   onSegmentationChange: (patch: Partial<SegmentationConfig>) => void;
   /** 对照片标定：解码对照图并按假阳率反推阈值（主线程一次性计算） */
+  previousControl?: File | null;
   onCalibrateControl: (file: File) => void;
   calibrating: boolean;
   showOverlay: boolean;
@@ -41,6 +42,7 @@ export default function ParamsPanel({
   disabled,
   onThresholdChange,
   onSegmentationChange,
+  previousControl,
   onCalibrateControl,
   calibrating,
   showOverlay,
@@ -180,6 +182,10 @@ export default function ParamsPanel({
           >
             {calibrating ? t('标定中…') : t('导入对照片并标定')}
           </button>
+          {previousControl && threshold.controlThreshold === null && <button type="button"
+            disabled={disabled || calibrating} onClick={() => onCalibrateControl(previousControl)}>
+            {t('用当前设置重新标定')} · {previousControl.name}
+          </button>}
           {threshold.controlThreshold !== null && (
             <p className="panel-note">
               {t("已标定：阈值 ")}{threshold.controlThreshold}{t("（来自 ")}{threshold.controlImageName}）

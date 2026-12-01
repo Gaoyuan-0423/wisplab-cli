@@ -19,7 +19,8 @@ import {
 import { ROLLING_BALL_ALGORITHM } from "./rolling-ball";
 
 import {
-  publicationChartData,
+  selectedChartData,
+  type publicationChartData,
   readPublicationChart,
 } from "./publication-chart";
 export { eligiblePublicationChartProteins } from "./publication-chart";
@@ -195,16 +196,15 @@ export function publicationPreflight(
       "Invalid publication settings. Check width, duplicate entries, original references, and crop bounds.",
     );
   }
-  if (
-    settings.chartProtein &&
-    !publicationChartData(project, settings)?.compatible
-  )
-    add(
-      "CHART_TARGET_MISMATCH",
-      "error",
-      "所选统计蛋白须对应图版中实际纳入统计的目标条带。请检查原图、裁剪和统计数据。",
-      "The selected statistics must correspond to measured target bands in the figure. Check the source, crop, and included observations.",
-    );
+  for (const { protein, compatible } of selectedChartData(project, settings)) {
+    if (!compatible)
+      add(
+        "CHART_TARGET_MISMATCH",
+        "error",
+        `${protein} 须对应图版中实际纳入统计的目标条带。请检查原图、裁剪和统计数据。`,
+        `The selected statistics for ${protein} must correspond to measured target bands. Check the source, crop, and included observations.`,
+      );
+  }
   if (!settings.title.trim())
     add(
       "TITLE_EMPTY",
@@ -476,6 +476,9 @@ function imageDetails(
   settings: PublicationSettings,
 ) {
   const raster = imageRaster(image);
+  const exposureSource = project.images.find(
+    (entry) => entry.id === image.exposureSourceId,
+  );
   const hasPairingIds = Boolean(
     image.replicate.trim() && image.membrane.trim(),
   );
@@ -504,6 +507,13 @@ function imageDetails(
     replicate: image.replicate,
     membrane: image.membrane,
     exposure: image.exposure,
+    exposureSourceId: image.exposureSourceId ?? null,
+    exposureSourceName: exposureSource?.name ?? null,
+    exposureSelection: !image.exposureSourceId
+      ? "not-recorded"
+      : image.exposureSourceId === image.id
+        ? "selected-source"
+        : "alternative",
     sourceKind: sourceKind(settings, image.id),
     reviewed: image.reviewed,
     excluded: image.excluded,
@@ -527,6 +537,7 @@ function imageDetails(
 }
 
 function provenance(project: RealProject, settings: PublicationSettings) {
+  const charts = selectedChartData(project, settings, true);
   return {
     format: "blot-workbench-publication-provenance",
     version: 1,
@@ -543,8 +554,9 @@ function provenance(project: RealProject, settings: PublicationSettings) {
       ...imageGeometry(settings, row),
       effectiveDpi: effectiveDpi(settings, row),
     })),
-    ...(settings.chartProtein && {
-      statisticsChart: publicationChartData(project, settings),
+    ...(charts.length > 0 && {
+      statisticsChart: charts[0],
+      ...(charts.length > 1 && { statisticsCharts: charts }),
     }),
     backgroundCorrection: project.backgroundCorrection ?? { kind: "local" },
     backgroundAlgorithm:
@@ -573,12 +585,21 @@ export function buildPublicationSvg(
   project: RealProject,
   settings: PublicationSettings,
   language: Language,
-  chartSvg?: string,
+  chartSvg?: string | ReadonlyMap<string, string>,
 ): string {
   checked(project, settings);
   if (!settings.rows.length)
     throw new Error("Add a figure row first / 请先添加图版行");
-  const chart = readPublicationChart(project, settings, language, chartSvg);
+  const charts = selectedChartData(project, settings).map((data) =>
+    readPublicationChart(
+      project,
+      { ...settings, chartProtein: data.protein },
+      language,
+      typeof chartSvg === "string" ? chartSvg : chartSvg?.get(data.protein),
+      data,
+    ),
+  );
+  const withCharts = charts.length > 0;
   const paper = settings.presentation === "paper";
   const tr = (zh: string, en: string) => choose(language, zh, en);
   const title =
@@ -591,7 +612,7 @@ export function buildPublicationSvg(
   const titleLines = wrapPublicationText(title, 952, 24);
   const fragments = [svgText(titleLines, MARGIN, 33, 24)];
   const seenLegends = new Set<string>();
-  const textRight = chart ? 602 : 976;
+  const textRight = withCharts ? 602 : 976;
   const headerHeight = 44 + (titleLines.length - 1) * 34;
   let y = headerHeight + 12;
   let chartBottom = 0;
@@ -601,6 +622,8 @@ export function buildPublicationSvg(
     )!;
     const raster = imageRaster(image);
     const picture = imageGeometry(settings, row);
+    const chart = charts.find((item) => item.anchor === row.id);
+    if (chart) y = Math.max(y, chartBottom + 10);
     const rowTop = y;
     const group: string[] = [];
     const lanes = image.regions
@@ -638,10 +661,10 @@ export function buildPublicationSvg(
       (lane, i) => i > 0 && lane.x - lanes[i - 1].x < 22,
     );
     const useLaneNumbers = dense || laneLines.some((lines) => lines.length > 2);
-    const labelSize = chart ? 16 : 18;
-    const labelX = chart ? 50 : 64,
-      labelWidth = chart ? CHART_BAND_X - labelX - 8 : 130;
-    const weightX = chart ? 529 : 886;
+    const labelSize = withCharts ? 16 : 18;
+    const labelX = withCharts ? 50 : 64,
+      labelWidth = withCharts ? CHART_BAND_X - labelX - 8 : 130;
+    const weightX = withCharts ? 529 : 886;
     let labelLines = wrapPublicationText(row.label, labelWidth, labelSize);
     const weightText = row.molecularWeight ? row.molecularWeight + " kDa" : "";
     let weightLines = wrapPublicationText(weightText, textRight - weightX, 15);
@@ -682,7 +705,7 @@ export function buildPublicationSvg(
       ...(!image.reviewed ? [tr("未复核", "Unreviewed")] : []),
       ...(image.excluded ? [tr("已排除", "Excluded")] : []),
     ];
-    const panel = wrapPublicationText(row.panel, chart ? 24 : 32, 19);
+    const panel = wrapPublicationText(row.panel, withCharts ? 24 : 32, 19);
     const labelHeight =
       labelLines.length * (labelSize * 1.4) +
       (paper ? statuses.length * 15 : 0);
@@ -731,13 +754,13 @@ export function buildPublicationSvg(
       group.push(svgText(sourceLines, MARGIN, y + 13, 13));
       y += sourceLines.length * 19 + 7;
     }
-    if (chart?.anchor === row.id) {
+    if (chart) {
       const width = 368,
         height = (width * chart.height) / chart.width;
       const chartY = rowTop;
       chartBottom = chartY + height;
       group.push(
-        `<svg data-publication-chart="true" x="615" y="${chartY}" width="${width}" height="${height}" viewBox="0 0 ${chart.width} ${chart.height}"><image href="${chart.data}" x="0" y="0" width="${chart.width}" height="${chart.height}"/></svg>`,
+        `<svg data-publication-chart="true" data-protein="${escape(chart.protein)}" x="615" y="${chartY}" width="${width}" height="${height}" viewBox="0 0 ${chart.width} ${chart.height}"><image href="${chart.data}" x="0" y="0" width="${chart.width}" height="${chart.height}"/></svg>`,
       );
     }
     fragments.push(
@@ -772,11 +795,9 @@ export function buildPublicationSvg(
 
 function chartSourceHtml(
   project: RealProject,
-  settings: PublicationSettings,
+  data: NonNullable<ReturnType<typeof publicationChartData>>,
   language: Language,
 ): string {
-  const data = publicationChartData(project, settings);
-  if (!data) return "";
   const tr = (zh: string, en: string) => choose(language, zh, en);
   const source = (id: string | null) => {
     const index = project.images.findIndex((image) => image.id === id);
@@ -825,7 +846,28 @@ function chartSourceHtml(
       escape(point.fold),
     ]),
   );
-  return `<section><h2>${escape(tr("图版右侧统计图", "Statistics in the figure"))}</h2><p>${escape(data.protein)} · ${escape(data.style)} · ${escape(tr("对应图版行", "Representative rows"))} ${escape(data.representativeRowIds.join(", "))}</p>${summaries}<p>${escape(tr("下表列出右图所用的全部观测，点击文件名可查看对应原图。", "All observations in the plotted summary are listed below. Select a filename to review the corresponding original."))}</p>${values}</section>`;
+  const paired = data.pairedEffect;
+  const effect =
+    paired?.status === "ok" && paired.ci95
+      ? table(
+          [
+            tr(
+              "均值差（比较条件 − 对照，目标/内参原始比值）",
+              "Mean paired difference (comparison − control, raw target/reference ratios)",
+            ),
+            "95% CI (t)",
+            "n",
+          ],
+          [
+            [
+              escape(paired.meanDifference),
+              paired.ci95.map((value) => escape(value)).join(" – "),
+              String(paired.n),
+            ],
+          ],
+        )
+      : "";
+  return `<section><h2>${escape(tr("图版右侧统计图", "Statistics in the figure"))}</h2><p>${escape(data.protein)} · ${escape(data.style)} · ${escape(tr("对应图版行", "Representative rows"))} ${escape(data.representativeRowIds.join(", "))}</p>${summaries}${effect}<p>${escape(tr("下表列出右图所用的全部观测，点击文件名可查看对应原图。", "All observations in the plotted summary are listed below. Select a filename to review the corresponding original."))}</p>${values}</section>`;
 }
 
 export function buildSourceDataHtml(
@@ -865,7 +907,9 @@ export function buildSourceDataHtml(
         `<li><a href="#source-${index + 1}">${escape(image.protein)} — ${escape(image.name)}</a> · ${escape(sourceLabel(sourceKind(settings, image.id), language))} · ${escape(tr("面板", "Panel"))}: ${escape(panels)}${image.excluded ? ` · ${escape(tr("已排除出定量", "Excluded from quantification"))}` : ""}</li>`,
       );
   }
-  const chartSection = chartSourceHtml(project, settings, language);
+  const chartSection = selectedChartData(project, settings, true)
+    .map((chart) => chartSourceHtml(project, chart, language))
+    .join("");
   const directory = `<nav><h2>${escape(tr("按实验与膜查看全部原图", "All originals by experiment and membrane"))}</h2>${[...groups.values()].map((group) => `<h3>${escape(group.heading)}</h3><ul>${group.items.join("")}</ul>`).join("")}</nav>`;
   const sections = project.images.map((image, index) => {
     const raster = imageRaster(image);
@@ -921,6 +965,20 @@ export function buildSourceDataHtml(
           .join(" / "),
       ],
       [
+        tr("整张定量曝光选择", "Whole-image exposure selection"),
+        detail.exposureSelection === "not-recorded"
+          ? tr("未记录多曝光选择", "No explicit exposure selection recorded")
+          : [
+              detail.exposureSelection === "selected-source"
+                ? tr("此图已选为定量来源", "This image is the selected source")
+                : tr(
+                    "此图是同组备选曝光",
+                    "This image is an alternate exposure",
+                  ),
+              `${detail.exposureSourceName ?? "—"} (${detail.exposureSourceId})`,
+            ].join(" · "),
+      ],
+      [
         tr(
           "同实验同膜的异角色配对候选",
           "Opposite-role pairing candidates in the same experiment/membrane",
@@ -965,7 +1023,7 @@ export async function exportPublicationBundle(
   project: RealProject,
   settings: PublicationSettings,
   language: Language,
-  chartSvg?: string,
+  chartSvg?: string | ReadonlyMap<string, string>,
 ): Promise<Blob> {
   checked(project, settings);
   const figure = settings.rows.length

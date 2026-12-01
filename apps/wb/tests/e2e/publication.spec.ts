@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { encode as encodePng, decode as decodePng } from "fast-png";
-import { unzipSync, strFromU8 } from "fflate";
+import { unzipSync, strFromU8, strToU8, zipSync } from "fflate";
 import { encodeFigureTiff } from "../../src/real/figure-export";
 
 // Synthetic fixtures only. Native 16-bit samples are generated directly, never
@@ -630,4 +630,238 @@ test("paper figure preserves six pixel-derived observations, chart style, native
   } finally {
     await ctx.close();
   }
+});
+
+test("multiple representative proteins share one exported figure, preserve crop undo and plot independent paired intervals", async ({
+  page,
+}, info) => {
+  test.setTimeout(90000);
+  const entries = unzipSync(
+    await readFile("public/examples/real/example.realwb.zip"),
+  );
+  const manifest = JSON.parse(strFromU8(entries["manifest.json"]));
+  const firstProtein = "SYNTHETIC Target",
+    secondProtein = "SYNTHETIC Target B";
+  // Model a second probe of the same membranes. Modify only its treatment lane with a known linear transform.
+  for (const target of manifest.images.filter(
+    (image: { role: string }) => image.role === "target",
+  )) {
+    const copy = {
+      ...target,
+      protein: secondProtein,
+      id: target.id + "B",
+      name: "B-" + target.name,
+      path: target.path.replace(".png", "B.png"),
+    };
+    const image = decodePng(entries[target.path]);
+    const scale = image.depth === 16 ? 257 : 1;
+    const region = target.regions[1].band;
+    for (let y = region.y; y < region.y + region.height; y++)
+      for (let x = region.x; x < region.x + region.width; x++)
+        image.data[y * image.width + x] += 6 * scale;
+    const png = encodePng({
+      width: image.width,
+      height: image.height,
+      depth: image.depth,
+      channels: image.channels,
+      data: image.data,
+    });
+    copy.hash = createHash("sha256").update(png).digest("hex");
+    entries[copy.path] = png;
+    manifest.images.push(copy);
+  }
+  manifest.name = "Synthetic WB · two targets";
+  entries["manifest.json"] = strToU8(JSON.stringify(manifest));
+  await openEnglish(page);
+  await page
+    .getByLabel("Import real project archive", { exact: true })
+    .setInputFiles({
+      name: "two.realwb.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from(zipSync(entries)),
+    });
+  await page
+    .getByRole("button", { name: "Confirm import", exact: true })
+    .click();
+  await expect(page.locator(".real-result-table tbody tr")).toHaveCount(6);
+  await page
+    .getByRole("checkbox", {
+      name: /I have checked lane assignments and experiment/,
+    })
+    .check();
+  await page
+    .getByRole("checkbox", { name: "Two-sided paired t-test", exact: true })
+    .check();
+  const csv = await downloadBytes(page, "CSV");
+  await page
+    .getByLabel("Figure title", { exact: true })
+    .fill("Synthetic example · representative bands and paired differences");
+  const rows = [manifest.images[0], manifest.images[1], manifest.images[6]];
+  for (const image of rows) {
+    await page
+      .getByLabel("Image to add to figure", { exact: true })
+      .selectOption({ label: image.name });
+    await page
+      .getByRole("button", { name: "Add to figure", exact: true })
+      .click();
+  }
+  for (const [i, label] of ["Target A", "Reference", "Target B"].entries()) {
+    await page
+      .getByLabel(`Figure row ${i + 1}: label`, { exact: true })
+      .fill(label);
+  }
+  const getCoord = (row: number, coord: string) =>
+    page.getByLabel(`Figure row ${row}: ${coord}`, { exact: true });
+  const oldWidth = await getCoord(2, "width").inputValue();
+  const newWidth = String(Number(oldWidth) - 2);
+  await getCoord(1, "width").fill(newWidth);
+  await getCoord(1, "width").press("Tab");
+  const sync = page.getByRole("button", {
+    name: "Figure row 1: preview matched membrane crops",
+    exact: true,
+  });
+  await sync.click();
+  await expect(
+    page.getByRole("img", { name: "Preview of matched membrane crops" }),
+  ).toBeVisible();
+  const apply = page.getByRole("button", {
+    name: "Apply to 2 row(s)",
+    exact: true,
+  });
+  await apply.click();
+  await expect(getCoord(2, "width")).toHaveValue(newWidth);
+  await page.getByRole("button", { name: "Undo matched crops" }).click();
+  await expect(getCoord(2, "width")).toHaveValue(oldWidth);
+  await sync.click();
+  await apply.click();
+  await page
+    .getByLabel("Quantification chart", { exact: true })
+    .selectOption(firstProtein);
+  await page
+    .getByRole("checkbox", { name: secondProtein, exact: true })
+    .check();
+  await page.getByLabel("Chart style", { exact: true }).selectOption("effect");
+  await saved(page);
+  const exported = await archive(page);
+  expect(exported.manifest.publication.additionalChartProteins).toEqual([
+    secondProtein,
+  ]);
+  await page.reload();
+  await expect(
+    page.getByRole("checkbox", { name: secondProtein, exact: true }),
+  ).toBeChecked();
+  const source = unzipSync(
+    await downloadBytes(page, "Export complete bundle ZIP"),
+  );
+  const evidence = JSON.parse(strFromU8(source["provenance.json"]));
+  const summary = evidence.statisticsCharts;
+  expect(summary.map((item: { protein: string }) => item.protein)).toEqual([
+    firstProtein,
+    secondProtein,
+  ]);
+  expect(summary[0].pairedEffect.meanDifference).not.toBe(
+    summary[1].pairedEffect.meanDifference,
+  );
+  for (const chart of summary) {
+    expect(chart.pairedEffect.n).toBe(3);
+    expect(chart.pairedEffect.inputBasis).toBe("target/reference");
+    const pairs = new Map<string, number[]>();
+    for (const row of chart.plotted) {
+      const pair = pairs.get(row.independentUnit) ?? [];
+      pair[row.condition === "NC" ? 0 : 1] = row.ratio;
+      pairs.set(row.independentUnit, pair);
+    }
+    const differences = Array.from(pairs.values(), ([a, b]) => b - a);
+    const m = differences.reduce((a, b) => a + b) / 3;
+    const se = Math.sqrt(
+      differences.reduce((sum, d) => sum + (d - m) ** 2, 0) / 6,
+    );
+    expect(chart.pairedEffect.meanDifference).toBeCloseTo(m, 10);
+    expect(chart.pairedEffect.ci95[0]).toBeCloseTo(m - 4.30265273 * se, 7);
+    expect(chart.pairedEffect.ci95[1]).toBeCloseTo(m + 4.30265273 * se, 7);
+  }
+  for (const mode of ["paper", "review"]) {
+    await page
+      .getByLabel("Figure presentation", { exact: true })
+      .selectOption(mode);
+    const svg = await downloadBytes(page, "Export figure SVG");
+    const checked = await page.evaluate((markup) => {
+      const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+      return Array.from(
+        doc.querySelectorAll("[data-publication-chart]"),
+        (chart) => {
+          const data = chart
+            .querySelector("image")!
+            .getAttribute("href")!
+            .split(",")[1];
+          const inner = new DOMParser().parseFromString(
+            new TextDecoder().decode(
+              Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)),
+            ),
+            "image/svg+xml",
+          );
+          const effect = inner.querySelector(
+            ".paired-effect-panel [data-mean]",
+          )!;
+          return {
+            protein: chart.getAttribute("data-protein"),
+            top: Number(chart.getAttribute("y")),
+            height: Number(chart.getAttribute("height")),
+            mean: Number(effect.getAttribute("data-mean")),
+            low: Number(effect.getAttribute("data-lower")),
+            high: Number(effect.getAttribute("data-upper")),
+          };
+        },
+      );
+    }, svg.toString("utf8"));
+    expect(checked.map((x) => x.protein)).toEqual([
+      firstProtein,
+      secondProtein,
+    ]);
+    expect(checked[1].top).toBeGreaterThan(checked[0].top + checked[0].height);
+    for (const [i, item] of checked.entries()) {
+      expect([item.mean, item.low, item.high]).toEqual([
+        summary[i].pairedEffect.meanDifference,
+        ...summary[i].pairedEffect.ci95,
+      ]);
+    }
+    if (mode === "paper") {
+      expect(source["figure.svg"]).toEqual(new Uint8Array(svg));
+      const pptx = await downloadBytes(page, "Export editable PPTX");
+      const slide = strFromU8(unzipSync(pptx)["ppt/slides/slide1.xml"]);
+      expect(slide.match(/<p:pic>/g)).toHaveLength(5);
+      for (const protein of [firstProtein, secondProtein])
+        expect(slide).toContain(protein);
+      await writeFile(
+        info.outputPath("multi-protein.png"),
+        await downloadBytes(page, "Export figure PNG"),
+      );
+      await writeFile(info.outputPath("multi-protein.svg"), svg);
+      await writeFile(info.outputPath("multi-protein.pptx"), pptx);
+      await writeFile(
+        info.outputPath("multi-protein.realwb.zip"),
+        exported.bytes,
+      );
+      await writeFile(
+        info.outputPath("multi-protein-bundle.zip"),
+        zipSync(source),
+      );
+    }
+  }
+  expect(await downloadBytes(page, "CSV")).toEqual(csv);
+  await page
+    .getByRole("checkbox", { name: "Two-sided paired t-test", exact: true })
+    .uncheck();
+  const unavailable = await downloadBytes(page, "Export figure SVG");
+  expect(
+    await page.evaluate((markup) => {
+      const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+      return Array.from(
+        doc.querySelectorAll("[data-publication-chart] image"),
+      ).every(
+        (el) =>
+          !atob(el.getAttribute("href")!.split(",")[1]).includes("data-mean="),
+      );
+    }, unavailable.toString()),
+  ).toBe(true);
 });

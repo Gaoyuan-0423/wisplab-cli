@@ -76,6 +76,14 @@ export function ifDiagnosticText(diagnostic: IfDiagnostic, lang: Language): stri
 }
 
 const fieldDetails: Record<string, [string, string]> = {
+  sourceChannels: ['原图通道数','Source channels'],
+  focusBatch: ['可比成像批次','Comparable acquisition series'],
+  focusReview: ['人工清晰度复核','Manual focus review'],
+  focusVariance: ['归一化方差（满量程 0–1）','Normalized variance (0–1 native range)'],
+  focusSharpness: ['清晰度（邻域差平方均值 / 方差）','Sharpness (mean squared neighbour difference / variance)'],
+  focusStatus: ['清晰度提示','Focus status'],
+  focusPeerCount: ['可比的其他视野数','Other comparable fields'],
+  focusPeerMedian: ['其他视野清晰度中位数','Median sharpness of other fields'],
   targetSha256: ['目标原图 SHA-256', 'Target SHA-256'],
   bitDepth: ['原始位深', 'Original bit depth'],
   targetChannel: ['目标通道（从 0 编号）', 'Target channel (zero-based)'],
@@ -91,4 +99,16 @@ const fieldDetails: Record<string, [string, string]> = {
 };
 export function ifDetailHeader(key: string, lang: Language): string {
   return fieldDetails[key]?.[lang === 'en' ? 1 : 0] ?? key;
+}
+
+const focusLabels: Record<string, [string, string]> = {
+  'low-information': ['信号或纹理不足，无法判断', 'Insufficient signal or texture'],
+  'no-batch': ['待指定可比批次', 'Comparable series unspecified'],
+  'few-fields': ['可比视野不足', 'Insufficient comparable fields'],
+  'low-relative-score': ['清晰度相对偏低，建议复核', 'Relatively low sharpness: review'],
+  'within-comparison': ['未触发低清晰度提示', 'No low-sharpness flag'],
+  clear: ['已复核，清晰', 'Reviewed: clear'], suspect: ['已复核，疑似失焦', 'Reviewed: possibly blurred'],
+};
+export function ifFocusLabel(value: unknown, lang: Language) {
+  return focusLabels[String(value)]?.[lang === 'en' ? 1 : 0] ?? '—';
 }

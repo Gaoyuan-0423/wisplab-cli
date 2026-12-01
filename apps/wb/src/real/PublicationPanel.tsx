@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from "react";
 import {
   ArrowDown,
@@ -35,16 +34,18 @@ import {
 } from "./publication";
 import {
   PUBLICATION_SOURCE_KINDS,
+  selectedChartProteins,
+  type PublicationChartStyle,
   type PublicationRow,
   type PublicationSettings,
   type PublicationSourceKind,
 } from "./publication-settings";
+import { linkedPublicationCrops } from "./publication-crop";
 import "./publication.css";
 
 type Props = {
   project: RealProject;
   disabled: boolean;
-  chartRef: RefObject<SVGSVGElement | null>;
   chartFigure: ReactNode;
   quantitativeRows: RealResult[];
   summaries: RealStatistics[];
@@ -166,7 +167,6 @@ function pngSizedSvg(svg: string, widthMm: number): string {
 export default function PublicationPanel({
   project,
   disabled,
-  chartRef,
   chartFigure,
   quantitativeRows,
   summaries,
@@ -211,21 +211,31 @@ export default function PublicationPanel({
       ),
     [project, settings, quantitativeRows, summaries],
   );
-  const [preview, setPreview] = useState({ svg: "", chartSvg: "", error: "" });
+  const chartContainer = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState({
+    svg: "",
+    chartSvg: new Map<string, string>(),
+    error: "",
+  });
   // Serialize after React commits the selected protein, chart style and language.
   useLayoutEffect(() => {
     if (
       !settings.rows.length ||
       preflight.some((issue) => issue.severity === "error")
     ) {
-      setPreview({ svg: "", chartSvg: "", error: "" });
+      setPreview({ svg: "", chartSvg: new Map<string, string>(), error: "" });
       return;
     }
     try {
-      const chartSvg =
-        settings.chartProtein && chartRef.current
-          ? new XMLSerializer().serializeToString(chartRef.current)
-          : "";
+      const chartSvg = new Map<string, string>();
+      for (const svg of chartContainer.current?.querySelectorAll(
+        "svg[data-wb-protein]",
+      ) ?? []) {
+        chartSvg.set(
+          svg.getAttribute("data-wb-protein")!,
+          new XMLSerializer().serializeToString(svg),
+        );
+      }
       setPreview({
         svg: buildPublicationSvg(project, settings, language, chartSvg),
         chartSvg,
@@ -234,19 +244,11 @@ export default function PublicationPanel({
     } catch (problem) {
       setPreview({
         svg: "",
-        chartSvg: "",
+        chartSvg: new Map<string, string>(),
         error: problem instanceof Error ? problem.message : String(problem),
       });
     }
-  }, [
-    project,
-    settings,
-    language,
-    preflight,
-    chartRef,
-    quantitativeRows,
-    summaries,
-  ]);
+  }, [project, settings, language, preflight, quantitativeRows, summaries]);
   const [previewUrl, setPreviewUrl] = useState("");
   useEffect(() => {
     if (!preview.svg) {
@@ -260,6 +262,42 @@ export default function PublicationPanel({
     return () => URL.revokeObjectURL(url);
   }, [preview.svg]);
 
+  const [cropSource, setCropSource] = useState("");
+  const [cropUndo, setCropUndo] = useState<{
+    before: PublicationRow[];
+    after: PublicationRow[];
+  } | null>(null);
+  const linkedRows = useMemo(
+    () => linkedPublicationCrops(project, settings.rows, cropSource),
+    [project, settings, cropSource],
+  );
+  const cropPreviewSvg = useMemo(() => {
+    if (!linkedRows.length) return "";
+    const source = settings.rows.find((row) => row.id === cropSource)!;
+    return buildPublicationSvg(
+      project,
+      {
+        ...settings,
+        chartProtein: "",
+        additionalChartProteins: [],
+        presentation: "paper",
+        rows: [source, ...linkedRows],
+      },
+      language,
+    );
+  }, [project, settings, linkedRows, cropSource, language]);
+  const [cropPreviewUrl, setCropPreviewUrl] = useState("");
+  useEffect(() => {
+    if (!cropPreviewSvg) {
+      setCropPreviewUrl("");
+      return;
+    }
+    const url = URL.createObjectURL(
+      new Blob([cropPreviewSvg], { type: "image/svg+xml" }),
+    );
+    setCropPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [cropPreviewSvg]);
   const setInvalid = (key: string, value: boolean) =>
     setInvalidFields((previous) =>
       Boolean(previous[key]) === value
@@ -270,6 +308,8 @@ export default function PublicationPanel({
     if (locked) return;
     setExportError("");
     setNotice("");
+    setCropSource("");
+    setCropUndo(null);
     onChange(next);
   };
   const patchRow = (id: string, patch: Partial<PublicationRow>) =>
@@ -389,7 +429,7 @@ export default function PublicationPanel({
         </div>
       </div>
 
-      <div hidden aria-hidden="true">
+      <div hidden aria-hidden="true" ref={chartContainer}>
         {chartFigure}
       </div>
       <div className="publication-layout">
@@ -447,7 +487,15 @@ export default function PublicationPanel({
                 disabled={locked}
                 value={settings.chartProtein ?? ""}
                 onChange={(event) =>
-                  change({ ...settings, chartProtein: event.target.value })
+                  change({
+                    ...settings,
+                    chartProtein: event.target.value,
+                    additionalChartProteins: (
+                      settings.additionalChartProteins ?? []
+                    ).filter(
+                      (p) => event.target.value && p !== event.target.value,
+                    ),
+                  })
                 }
               >
                 <option value="">{t("仅显示条带", "Strips only")}</option>
@@ -475,7 +523,7 @@ export default function PublicationPanel({
                   onChange={(event) =>
                     change({
                       ...settings,
-                      chartStyle: event.target.value as "bars" | "paired",
+                      chartStyle: event.target.value as PublicationChartStyle,
                     })
                   }
                 >
@@ -485,10 +533,58 @@ export default function PublicationPanel({
                   <option value="paired">
                     {t("配对连线图", "Paired points and lines")}
                   </option>
+                  <option value="effect">
+                    {t(
+                      "配对连线＋均值差与 95% CI",
+                      "Paired points + mean difference and 95% CI",
+                    )}
+                  </option>
                 </select>
               </label>
             )}
           </div>
+          {settings.chartProtein &&
+            (chartProteins.length > 1 ||
+              !!settings.additionalChartProteins?.length) && (
+              <fieldset className="publication-more-charts">
+                <legend>
+                  {t("附加蛋白统计图", "Additional protein charts")}
+                </legend>
+                {[
+                  ...new Set([
+                    ...chartProteins,
+                    ...selectedChartProteins(settings),
+                  ]),
+                ]
+                  .filter((p) => p !== settings.chartProtein)
+                  .map((protein) => (
+                    <label key={protein}>
+                      <input
+                        type="checkbox"
+                        checked={
+                          settings.additionalChartProteins?.includes(protein) ??
+                          false
+                        }
+                        disabled={locked}
+                        onChange={(e) =>
+                          change({
+                            ...settings,
+                            additionalChartProteins: e.target.checked
+                              ? [
+                                  ...(settings.additionalChartProteins ?? []),
+                                  protein,
+                                ]
+                              : settings.additionalChartProteins?.filter(
+                                  (p) => p !== protein,
+                                ),
+                          })
+                        }
+                      />
+                      {protein}
+                    </label>
+                  ))}
+              </fieldset>
+            )}
           {!chartProteins.length && !settings.chartProtein && (
             <p className="publication-help">
               {t(
@@ -707,6 +803,22 @@ export default function PublicationPanel({
                         )}
                     </span>
                     <button
+                      className="real-button small"
+                      type="button"
+                      disabled={
+                        locked || hasInvalidInput || settings.rows.length < 2
+                      }
+                      aria-label={fieldLabel(
+                        "预览同膜裁剪",
+                        "preview matched membrane crops",
+                      )}
+                      onClick={() =>
+                        setCropSource(cropSource === row.id ? "" : row.id)
+                      }
+                    >
+                      {t("预览同膜裁剪", "Preview matched crops")}
+                    </button>
+                    <button
                       type="button"
                       className="real-button small subtle"
                       disabled={locked || !raster}
@@ -734,10 +846,85 @@ export default function PublicationPanel({
                       {t("整幅原图", "Full original")}
                     </button>
                   </div>
+                  {cropSource === row.id && (
+                    <div
+                      className="publication-crop-proposal"
+                      aria-live="polite"
+                    >
+                      {linkedRows.length ? (
+                        <>
+                          <p>
+                            {t(
+                              "预览同一重复、同一膜的匹配条带。各行使用相同 X、宽、高，并保留各自的 Y。",
+                              "Preview matched lanes from the same replicate and membrane. Share X, width and height while preserving each row's Y.",
+                            )}
+                          </p>
+                          {cropPreviewUrl && (
+                            <img
+                              src={cropPreviewUrl}
+                              alt={t(
+                                "同膜联动裁剪预览",
+                                "Preview of matched membrane crops",
+                              )}
+                            />
+                          )}
+                          <button
+                            type="button"
+                            className="real-button small"
+                            disabled={locked || hasInvalidInput}
+                            onClick={() => {
+                              const rows = settings.rows.map(
+                                (current) =>
+                                  linkedRows.find(
+                                    (item) => item.id === current.id,
+                                  ) ?? current,
+                              );
+                              change({ ...settings, rows });
+                              setCropUndo({
+                                before: settings.rows,
+                                after: rows,
+                              });
+                            }}
+                          >
+                            {t(
+                              `应用到 ${linkedRows.length} 行`,
+                              `Apply to ${linkedRows.length} row(s)`,
+                            )}
+                          </button>
+                        </>
+                      ) : (
+                        <p>
+                          {t(
+                            "没有需要同步的行。仅可同步同一重复、同一膜、原图尺寸相同且测量泳道横向对齐的条带。",
+                            "No rows need synchronizing. Matching requires the same replicate, membrane, source dimensions and overlapping measured lane positions.",
+                          )}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        className="real-button small subtle"
+                        onClick={() => setCropSource("")}
+                      >
+                        {t("取消预览", "Cancel preview")}
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ol>
+          {cropUndo &&
+            JSON.stringify(cropUndo.after) ===
+              JSON.stringify(settings.rows) && (
+              <button
+                type="button"
+                className="real-button small"
+                disabled={locked}
+                onClick={() => change({ ...settings, rows: cropUndo.before })}
+              >
+                {t("撤销同膜裁剪", "Undo matched crops")}
+              </button>
+            )}
         </div>
 
         <div className="publication-output">

@@ -3,6 +3,8 @@ import { decodeIntensityImage, assertMatchingIntensityFields, type IntensityRect
 import { measureIfField, newIfField, type IfChannel, type IfField, type IfSource } from '../core/if-workflow.ts';
 import type { IfWorkspaceSettings } from '../project-io.ts';
 import { useLanguage } from '../i18n.ts';
+import { withIfFocusComparisons } from '../core/if-focus.ts';
+import { ifFocusLabel } from '../i18n/if-experiment.ts';
 import { IfFieldCanvas } from './IfFieldCanvas.tsx';
 import { IfStatistics } from './IfStatistics.tsx';
 import { IfFigurePanel } from './IfFigurePanel.tsx';
@@ -65,7 +67,7 @@ export default function IfIntensityWorkspace({ fields = empty, currentFile, onCh
     const target = sourceMap.get(field.file);
     try {
       if (!target) return { field };
-      const { file, nuclearFile, id: _id, fieldId, group, sample, well, mpp, ...options } = field;
+      const { file, nuclearFile, id: _id, fieldId, group, sample, well, mpp, focusBatch, focusReview, ...options } = field;
       const parameters = JSON.stringify(options);
       let previous = cache.get(file);
       if (!previous || previous.parameters !== parameters || previous.nuclearFile !== nuclearFile) {
@@ -74,7 +76,7 @@ export default function IfIntensityWorkspace({ fields = empty, currentFile, onCh
         cache.set(file, previous);
       }
       const measurement = previous.result;
-      const row = { ...measurement.row, fieldId, group, sample, well, details: { ...measurement.row.details, micronsPerPixel: mpp } };
+      const row = { ...measurement.row, fieldId, group, sample, well, details: { ...measurement.row.details, micronsPerPixel: mpp, focusBatch: focusBatch?.trim() ?? '', focusReview: focusReview ?? null } };
       return { field, target, calculated: { ...measurement, row } };
     } catch (e) { return { field, target, error: String(e) }; }
   }), [fields, sourceMap, cache]);
@@ -86,6 +88,8 @@ export default function IfIntensityWorkspace({ fields = empty, currentFile, onCh
     fieldId: field.fieldId, group: field.group, sample: field.sample, well: field.well, source: field.file.name,
     values: {}, details: { measurementError: error ?? 'Loading source' },
   })), [data]);
+  const focusRows = useMemo(() => withIfFocusComparisons(rows), [rows]);
+  const focus = focusRows[data.findIndex(item => item === entry)]?.details;
   const figures = useMemo((): IfFigureField[] => data.flatMap(({ field, target, calculated }) => {
     if (!target || !calculated) return [];
     return [{ id: field.id, field: field.fieldId, group: field.group, sample: field.sample, well: field.well,
@@ -164,7 +168,7 @@ export default function IfIntensityWorkspace({ fields = empty, currentFile, onCh
       </div><div className="if-field-settings">
         <div className="if-field-grid">{([['fieldId','视野编号','Field ID'],['group','分组','Group'],['sample','独立样本编号','Independent sample ID'],['well','孔编号','Well ID']] as const).map(([key,zh,en]) =>
           <label key={key}>{say(zh,en)}<input value={f[key]} onChange={e => patch({ [key]: e.target.value })}/></label>)}</div>
-        {target && <label>{say('目标通道','Target channel')} <select value={f.channel} onChange={e => patch({ channel: Number(e.target.value) as IfChannel, countReviewed: false })}>
+        {target && <label>{say('目标通道','Target channel')} <select value={f.channel} onChange={e => patch({ channel: Number(e.target.value) as IfChannel, countReviewed: false, focusReview: undefined })}>
           {channels(target.image.channels).map((c,i) => <option key={c} value={i}>{c}</option>)}</select></label>}
         <div><label>{say('背景选区（x, y, 宽, 高）','Background region (x, y, width, height)')}
           <input placeholder="0, 0, 10, 10" value={rectText} onChange={e => setRectText(e.target.value)}/></label>
@@ -196,6 +200,22 @@ export default function IfIntensityWorkspace({ fields = empty, currentFile, onCh
           {result?.segmentation && <label><input type="checkbox" checked={f.countReviewed} onChange={e => patch({ countReviewed: e.target.checked })}/> {say('已复核核染掩膜','Nuclear mask reviewed')} · {result.segmentation.count} {say('个候选核','candidate nuclei')}</label>}</>}
         <label>{say('已知像素校准（µm/px）','Verified calibration (µm/px)')} <input type="number" min="0" step="any" value={f.mpp ?? ''} onChange={e => patch({ mpp: e.target.valueAsNumber > 0 ? e.target.valueAsNumber : null })}/></label>
       </div></div>
+      {focus && Object.hasOwn(focus, 'focusStatus') && <section aria-label={say('视野清晰度复核', 'Field focus review')}>
+        <h3>{say('视野清晰度复核', 'Field focus review')}</h3>
+        <div className="if-field-grid">
+          <label>{say('可比成像批次','Comparable acquisition series')}<input value={f.focusBatch ?? ''} onChange={e => patch({ focusBatch: e.target.value })}/></label>
+          <label>{say('清晰度人工判断','Manual focus assessment')}<select value={f.focusReview ?? ''} onChange={e => patch({ focusReview: e.target.value as Field['focusReview'] || undefined })}>
+            <option value="">{say('待复核','Unreviewed')}</option>
+            <option value="clear">{ifFocusLabel('clear', lang)}</option><option value="suspect">{ifFocusLabel('suspect', lang)}</option>
+          </select></label>
+        </div>
+        <p className="panel-note">{say('同一批次编号表示同一标记、光学和采集设置。清晰度低于至少两个其他可比视野中位数的一半时提示复核，所有视野仍参与原有统计。','Use one series ID for the same marker, optics and acquisition settings. Sharpness below half the median of at least two other comparable fields prompts review. All fields retain their original statistical inclusion.')}</p>
+        <p>{ifFocusLabel(focus.focusStatus,lang)} · {say('清晰度','Sharpness')} {formatValue(focus.focusSharpness as number | null)} · {say('其他视野','Other fields')} {String(focus.focusPeerCount)}</p>
+        {focusRows.some(row => row.details?.focusStatus === 'low-relative-score') && <div>
+          {say('批次中建议复核的视野','Fields flagged for review')} {focusRows.map((row,index) =>
+            row.details?.focusStatus === 'low-relative-score' && <button key={data[index].field.id} onClick={() => { select(data[index].field.id); setNuclearView(false); setRectText(''); }}>{row.fieldId}</button>)}
+        </div>}
+      </section>}
       {result && <div className="if-measurements">{([
         [say('原始 MFI','Raw MFI'), result.row.values.rawMean],
         [say('背景均值','Background mean'), result.measurement.backgroundMean],

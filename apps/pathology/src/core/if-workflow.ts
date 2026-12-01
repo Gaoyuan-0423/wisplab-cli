@@ -1,4 +1,5 @@
 import { assertMatchingIntensityFields, measureIntensity, segmentIntensityNuclei, type IntensityRect, type RawIntensityImage } from './if-intensity.ts';
+import { measureIfFocus } from './if-focus.ts';
 import type { IfExperimentField } from './if-experiment.ts';
 
 export type IfChannel = 0 | 1 | 2;
@@ -7,6 +8,7 @@ export type IfField<T> = {
   file: T; channel: IfChannel; background: IntensityRect[];
   nuclearFile: T | null; nuclearMode: 'none' | 'manual' | 'channel' | 'file';
   nuclearChannel: IfChannel; manualCount: number | null; threshold: number | null;
+  focusBatch?: string; focusReview?: 'clear' | 'suspect';
   minArea: number; countReviewed: boolean; mpp: number | null;
 };
 export type IfSource = { name: string; sha256: string; image: RawIntensityImage };
@@ -37,7 +39,8 @@ export function measureIfField<T>(field: IfField<T>, target: IfSource, paired?: 
       correctedIntegrated: hasBg ? m.correctedIntegrated : null, rawPerNucleus: count && count > 0 ? m.integrated / count : null,
       perNucleus: hasBg && count && count > 0 ? m.correctedIntegrated / count : null },
     details: { targetSha256: target.sha256, bitDepth: target.image.bitDepth, targetChannel: field.channel,
-      width: target.image.width, height: target.image.height, pixelCount: m.pixelCount,
+      focusBatch: field.focusBatch?.trim() ?? '', focusReview: field.focusReview ?? null, sourceChannels: target.image.channels,
+      ...measureIfFocus(target.image, field.channel), width: target.image.width, height: target.image.height, pixelCount: m.pixelCount,
       backgroundRects: JSON.stringify(field.background), backgroundPixels: m.backgroundPixels, backgroundMean: m.backgroundMean,
       saturatedPixels: m.saturatedPixels, saturationFraction: m.saturationFraction, nucleiCount: count,
       nuclearMode: field.nuclearMode, nuclearSource: nuclear?.name ?? null, nuclearSha256: nuclear?.sha256 ?? null,

@@ -1,3 +1,7 @@
+import {
+  selectedChartProteins,
+  type PublicationChartStyle,
+} from "./publication-settings";
 import { useLanguage, languageUrl, translateMessage } from "../i18n";
 import SuiteNav from "../SuiteNav";
 import {
@@ -47,6 +51,7 @@ import {
   updateRealImage,
   updateRealProject,
   updateRealPublication,
+  selectExposureSource,
   type PairedLanePair,
   type RealImage,
   type RealImagePatch,
@@ -55,7 +60,6 @@ import {
   type RealStatistics,
 } from "./model";
 import {
-  measureRegion,
   proposeRegions,
   rasterPreview,
   type LaneRegion,
@@ -64,6 +68,8 @@ import {
 import { renderFigure } from "./figure-export";
 import { buildComposedFigureSvg } from "./figure-compose";
 import PublicationPanel from "./PublicationPanel";
+import ExposureReview from "./ExposureReview";
+import { reviewLane } from "./exposure-review";
 import { wrapPublicationText } from "./publication";
 import { ROLLING_BALL_ALGORITHM } from "./rolling-ball";
 import { buildAnalysisReport, type AnalysisReport } from "./analysis-report";
@@ -435,6 +441,98 @@ function parsePairDescription(text: string, t: Translate): PairedLanePair[] {
   });
 }
 
+function PairedEffectPanel({
+  record,
+  top,
+  width,
+  language,
+}: {
+  record: ReturnType<typeof realPairedTests>[number] | null | undefined;
+  top: number;
+  width: number;
+  language: Language;
+}) {
+  const zh = language === "zh";
+  const result = record?.result;
+  const interval = result?.ci95;
+  const mean = result?.meanDifference;
+  const valid = record?.status === "ok" && interval && mean != null;
+  const heading = zh
+    ? "配对均值差 · 比较条件 − 对照"
+    : "Mean paired difference · comparison − control";
+  const title = zh
+    ? "目标/内参原始比值差，双侧 t 法 95% CI"
+    : "Raw target/reference ratio difference, two-sided t 95% CI";
+  const lo = Math.min(0, interval?.[0] ?? 0),
+    hi = Math.max(0, interval?.[1] ?? 0);
+  const axis = (v: number) => 34 + ((width - 68) * (v - lo)) / (hi - lo || 1);
+  return (
+    <g
+      transform={`translate(0 ${top})`}
+      className="paired-effect-panel"
+      fontFamily="Arial, sans-serif"
+    >
+      <line x1="16" x2={width - 16} y1="1" y2="1" stroke="#bbc6bf" />
+      <text x="16" y="22" fontSize="15" fontWeight="bold">
+        {heading}
+      </text>
+      <text x="16" y="42" fontSize="12">
+        {title}
+      </text>
+      {valid ? (
+        <g
+          data-mean={mean}
+          data-lower={interval[0]}
+          data-upper={interval[1]}
+          data-n={result.n}
+        >
+          <line
+            x1={axis(0)}
+            x2={axis(0)}
+            y1="49"
+            y2="81"
+            stroke="#6b756e"
+            strokeDasharray="3 2"
+          />
+          <text x={axis(0)} y="96" fontSize="10" textAnchor="middle">
+            0
+          </text>
+          <line
+            x1={axis(interval[0])}
+            x2={axis(interval[1])}
+            y1="64"
+            y2="64"
+            stroke="#294a6a"
+            strokeWidth="2"
+          />
+          {interval.map((v, i) => (
+            <line
+              key={i}
+              x1={axis(v)}
+              x2={axis(v)}
+              y1="57"
+              y2="71"
+              stroke="#294a6a"
+              strokeWidth="2"
+            />
+          ))}
+          <circle cx={axis(mean)} cy="64" r="4.5" fill="#294a6a" />
+          <text x="16" y="116" fontSize="13">
+            {inferenceNumber(mean)} [ {inferenceNumber(interval[0])},{" "}
+            {inferenceNumber(interval[1])} ] · n = {result.n}
+          </text>
+        </g>
+      ) : (
+        <text x="16" y="74" fontSize="13">
+          {zh
+            ? "区间不可用；请检查独立性确认、完整配对和检验状态。"
+            : "CI unavailable. Check design, complete pairs and paired test."}
+        </text>
+      )}
+    </g>
+  );
+}
+
 function ResultFigure({
   project,
   protein,
@@ -443,6 +541,7 @@ function ResultFigure({
   language,
   figureRef,
   plotStyle,
+  pairedTests,
   presentation,
 }: {
   project: RealProject;
@@ -450,8 +549,9 @@ function ResultFigure({
   rows: RealResult[];
   summaries: RealStatistics[];
   language: Language;
-  figureRef: React.RefObject<SVGSVGElement | null>;
-  plotStyle: "bars" | "paired";
+  figureRef?: React.RefObject<SVGSVGElement | null>;
+  plotStyle: PublicationChartStyle;
+  pairedTests: ReturnType<typeof realPairedTests>;
   presentation?: "paper" | "review";
 }) {
   const paper = presentation === "paper";
@@ -469,7 +569,7 @@ function ResultFigure({
   );
   const testSelected = project.statisticalTest === "paired-t";
   const inferenceRecord = testSelected
-    ? realPairedTests(project).find((entry) => entry.protein === protein)
+    ? pairedTests.find((entry) => entry.protein === protein)
     : null;
   const inference = inferenceRecord?.result ?? null;
   const pLabel =
@@ -538,6 +638,18 @@ function ResultFigure({
   );
   const labelOffset =
     (Math.max(1, ...groupLabels.map((lines) => lines.length)) - 1) * 16;
+  const unitLabels = groups.map((group) => {
+    const unit =
+      group.unitLabel === "individuals"
+        ? t("独立个体", "individuals")
+        : group.unitLabel === "independent experiments"
+          ? t("独立实验", "independent experiments")
+          : t("配对组", "paired sets");
+    const label = `n = ${group.n} · ${unit}`;
+    return paper ? wrapPublicationText(label, groupWidth - 12, 13) : [label];
+  });
+  const unitOffset =
+    16 * (Math.max(1, ...unitLabels.map((lines) => lines.length)) - 1);
   const dataMax =
     Math.max(
       1,
@@ -576,7 +688,7 @@ function ResultFigure({
     "#a26373",
   ];
   const paperNotes = [
-    plotStyle === "paired"
+    plotStyle !== "bars"
       ? t(
           "点与连线表示完整配对，横线和误差线表示均值 ± SD。",
           "Connected points show complete pairs. Summary lines show mean ± SD.",
@@ -611,10 +723,12 @@ function ResultFigure({
       ? [t("合成像素验证示例", "Synthetic pixel example")]
       : []),
   ].flatMap((line) => wrapPublicationText(line, width - 32, 13));
-  const notesY = plotBottom + 69 + labelOffset;
-  const height = paper
+  const notesY = plotBottom + 69 + labelOffset + unitOffset;
+  const plotHeight = paper
     ? notesY + paperNotes.length * 16
     : 520 + (warningLines.length + inferenceLines.length) * 17;
+  const showEffect = plotStyle === "effect";
+  const height = plotHeight + (showEffect ? 128 : 0);
   return (
     <>
       <svg
@@ -801,7 +915,7 @@ function ResultFigure({
           const color = colors[index % colors.length];
           return (
             <g key={experiment}>
-              {plotStyle === "paired" && values.length > 1 && (
+              {plotStyle !== "bars" && values.length > 1 && (
                 <polyline
                   points={values
                     .map(
@@ -885,12 +999,11 @@ function ResultFigure({
               fontSize={paper ? 13 : 11}
               fill={paper ? "#53695b" : "#718171"}
             >
-              n = {group.n} ·{" "}
-              {group.unitLabel === "individuals"
-                ? t("独立个体", "individuals")
-                : group.unitLabel === "independent experiments"
-                  ? t("独立实验", "independent experiments")
-                  : t("配对组", "paired sets")}
+              {unitLabels[index].map((line, i) => (
+                <tspan key={i} x={x(index)} dy={i ? 16 : 0}>
+                  {line}
+                </tspan>
+              ))}
             </text>
           </g>
         ))}
@@ -949,6 +1062,14 @@ function ResultFigure({
               </text>
             ))}
           </>
+        )}
+        {showEffect && (
+          <PairedEffectPanel
+            record={inferenceRecord}
+            top={plotHeight}
+            width={width}
+            language={language}
+          />
         )}
       </svg>
       {!presentation && testSelected && (
@@ -1066,12 +1187,11 @@ export default function RealWorkbench({ onDemo }: { onDemo: () => void }) {
   const [newName, setNewName] = useState("");
   const [selectedProtein, setSelectedProtein] = useState("");
   const [calculationVersion, setCalculationVersion] = useState(0);
-  const [plotStyle, setPlotStyle] = useState<"bars" | "paired">("bars");
+  const [plotStyle, setPlotStyle] = useState<PublicationChartStyle>("bars");
   const imageInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<SVGSVGElement>(null);
   const figureRef = useRef<SVGSVGElement>(null);
-  const publicationChartRef = useRef<SVGSVGElement>(null);
   const sections = useRef<(HTMLElement | null)[]>([]);
   const dialogRef = useRef<HTMLDivElement>(null);
   const { language, setLanguage, t } = useLanguage();
@@ -1458,18 +1578,24 @@ export default function RealWorkbench({ onDemo }: { onDemo: () => void }) {
       return {
         rows: [] as RealResult[],
         summaries: [] as RealStatistics[],
+        pairedTests: [],
         problem: "",
       };
     try {
       return {
         rows: results(project),
         summaries: descriptiveStatistics(project),
+        pairedTests:
+          project.statisticalTest === "paired-t"
+            ? realPairedTests(project)
+            : [],
         problem: "",
       };
     } catch (problem) {
       return {
         rows: [] as RealResult[],
         summaries: [] as RealStatistics[],
+        pairedTests: [],
         problem: problem instanceof Error ? problem.message : String(problem),
       };
     }
@@ -1478,9 +1604,21 @@ export default function RealWorkbench({ onDemo }: { onDemo: () => void }) {
     if (!image || !raster) return [];
     return image.regions.map((region) => {
       try {
+        const reading = reviewLane(
+          image,
+          region,
+          project?.backgroundCorrection,
+        );
         return {
           region,
-          value: measureRegion(raster, region, image.signal),
+          value: {
+            ...reading.measurement,
+            bandSum: reading.rawSum,
+            clippedFraction:
+              image.signal === "dark"
+                ? reading.lowFraction
+                : reading.highFraction,
+          },
           error: "",
         };
       } catch (problem) {
@@ -1491,7 +1629,7 @@ export default function RealWorkbench({ onDemo }: { onDemo: () => void }) {
         };
       }
     });
-  }, [image, raster, calculationVersion]);
+  }, [image, raster, calculationVersion, project?.backgroundCorrection]);
   const proteins = unique(
     project?.images
       .filter((entry) => entry.role === "target")
@@ -3339,6 +3477,17 @@ export default function RealWorkbench({ onDemo }: { onDemo: () => void }) {
                 </button>
               ))}
             </div>
+            <ExposureReview
+              onSave={saveBlob}
+              key={image.id}
+              project={project}
+              image={image}
+              lane={region?.lane ?? 1}
+              disabled={Boolean(busy) || mappingUnapplied}
+              onSelect={(id) =>
+                commit((previous) => selectExposureSource(previous, id))
+              }
+            />
             {image.analysisError && (
               <div className="real-recognition-error" role="alert">
                 <strong>
@@ -4107,7 +4256,7 @@ export default function RealWorkbench({ onDemo }: { onDemo: () => void }) {
                   aria-label={t("图形样式", "Plot style")}
                   value={plotStyle}
                   onChange={(event) =>
-                    setPlotStyle(event.target.value as "bars" | "paired")
+                    setPlotStyle(event.target.value as PublicationChartStyle)
                   }
                 >
                   <option value="bars">
@@ -4115,6 +4264,12 @@ export default function RealWorkbench({ onDemo }: { onDemo: () => void }) {
                   </option>
                   <option value="paired">
                     {t("配对连线图 + SD", "Paired points + SD")}
+                  </option>
+                  <option value="effect">
+                    {t(
+                      "配对连线＋均值差与 95% CI",
+                      "Paired points + mean difference and 95% CI",
+                    )}
                   </option>
                 </select>
               </label>
@@ -4205,6 +4360,7 @@ export default function RealWorkbench({ onDemo }: { onDemo: () => void }) {
                   language={language}
                   figureRef={figureRef}
                   plotStyle={plotStyle}
+                  pairedTests={calculated.pairedTests}
                 />
               </div>
             ) : (
@@ -4333,23 +4489,23 @@ export default function RealWorkbench({ onDemo }: { onDemo: () => void }) {
       <PublicationPanel
         key={project.id}
         project={project}
-        chartRef={publicationChartRef}
         quantitativeRows={calculated.rows}
         summaries={calculated.summaries}
-        chartFigure={
-          project.publication?.chartProtein ? (
+        chartFigure={selectedChartProteins(project.publication).map(
+          (protein) => (
             <ResultFigure
+              key={protein}
               project={project}
-              protein={project.publication.chartProtein}
+              protein={protein}
               rows={calculated.rows}
               summaries={calculated.summaries}
               language={language}
-              figureRef={publicationChartRef}
-              plotStyle={project.publication.chartStyle ?? "bars"}
-              presentation={project.publication.presentation ?? "review"}
+              pairedTests={calculated.pairedTests}
+              plotStyle={project.publication?.chartStyle ?? "bars"}
+              presentation={project.publication?.presentation ?? "review"}
             />
-          ) : null
-        }
+          ),
+        )}
         disabled={Boolean(busy)}
         onChange={(settings) =>
           commit((previous) => updateRealPublication(previous, settings))

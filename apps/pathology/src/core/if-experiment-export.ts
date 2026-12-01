@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { Language } from '../i18n.ts';
-import { ifDetailHeader, ifDiagnosticText, ifText } from '../i18n/if-experiment.ts';
+import { ifDetailHeader, ifDiagnosticText, ifFocusLabel, ifText } from '../i18n/if-experiment.ts';
 import { ifMetrics, type IfExperiment } from './if-experiment.ts';
 
 type Cell = string | number | boolean | null;
@@ -19,7 +19,8 @@ export function buildIfWorkbook(report: IfExperiment, lang: Language): XLSX.Work
     [t('fieldId'), t('group'), t('sample'), t('well'), t('source'), ...ifMetrics.map(t), ...detailKeys.map((key) => ifDetailHeader(key, lang))],
     ...report.fields.map((f) => [f.fieldId, f.group, f.sample, f.well, f.source,
       ...ifMetrics.map((metric) => Number.isFinite(f.values[metric]) ? f.values[metric]! : null),
-      ...detailKeys.map((key) => f.details?.[key] ?? null)]),
+      ...detailKeys.map((key) => (key === 'focusStatus' || key === 'focusReview') && f.details?.[key]
+        ? ifFocusLabel(f.details[key], lang) : f.details?.[key] ?? null)]),
   ]);
   append(t('wells'), [
     [t('group'), t('sample'), t('well'), t('numberFields'), t('fields'), t(report.metric)],
@@ -50,6 +51,9 @@ export function buildIfWorkbook(report: IfExperiment, lang: Language): XLSX.Work
   append(t('methods'), [
     [t('metric'), t(report.metric)],
     [t('independent'), t(report.independentSamples ? 'yes' : 'no')],
+    ...(report.fields.some(f => Object.hasOwn(f.details ?? {}, 'focusStatus')) ? [[lang === 'en' ? 'Focus QC' : '清晰度复核', lang === 'en'
+      ? 'Computed on native target pixels. Variance score = population variance / mean on the 0–1 native scale. Sharpness = mean squared 4-neighbour difference / variance. Dimensions below 8 px, mean ≤0.1% of full scale or SD below max(1 count, 0.1% of full scale) are unassessable. Flag below half the median of at least two other informative sources of the same declared acquisition series, channel, dimensions, bit depth and calibration. Flags do not exclude data.'
+      : '使用目标通道原始像素。归一化方差为满量程映射到 0–1 后的总体方差 / 均值。清晰度为水平及垂直相邻像素差平方均值 / 方差。边长不足 8 px、均值不超过满量程 0.1% 或标准差低于 max(1 个灰阶, 满量程 0.1%) 时不可判。与同一指定批次、通道、尺寸、位深、标定的至少两个其他有效来源比较，低于其中位数的一半时提示复核。提示不排除数据。']] : []),
     [t('methods'), t('formulas')], [t('methods'), t('unit')], [t('comparisons'), t('tests')],
   ]);
   return book;

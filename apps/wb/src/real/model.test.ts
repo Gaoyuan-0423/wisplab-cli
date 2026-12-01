@@ -14,6 +14,8 @@ import {
   createRealProject,
   descriptiveStatistics,
   exportRealCsv,
+  selectExposureSource,
+  competingExposures,
   exportRealStatisticsCsv,
   realPairedTests,
   exportRealProject,
@@ -1248,16 +1250,17 @@ describe("rolling-ball background method", () => {
     ).toBe(true);
     expect(
       localRows.every(
-        (row) => row.backgroundMethod === "local" && row.rollingBallRadius === null,
+        (row) =>
+          row.backgroundMethod === "local" && row.rollingBallRadius === null,
       ),
     ).toBe(true);
     // The plateau fixture bridges completely: rolling-ball nets match the
     // local-mean nets within the per-pixel quantization budget.
     for (const [index, row] of rollingRows.entries()) {
       const reference = localRows[index];
-      expect(Math.abs(row.targetNet! - reference.targetNet!)).toBeLessThanOrEqual(
-        row.area!,
-      );
+      expect(
+        Math.abs(row.targetNet! - reference.targetNet!),
+      ).toBeLessThanOrEqual(row.area!);
       expect(
         Math.abs(row.referenceNet! - reference.referenceNet!),
       ).toBeLessThanOrEqual(row.area!);
@@ -1271,4 +1274,54 @@ describe("rolling-ball background method", () => {
     const localCsv = exportRealCsv(local);
     expect(localCsv).toContain("local");
   });
+});
+
+it("selects a whole exposure without reviving manual exclusions or inflating experimental n", async () => {
+  let project = await experimentProject();
+  const first = project.images[0];
+  project = await importRealImages(project, [
+    { name: "technical-short.png", bytes: png(21, 13, 31) },
+    { name: "technical-reject.png", bytes: png(22, 14, 32) },
+  ]);
+  for (const image of project.images.slice(6))
+    project = updateRealImage(project, image.id, {
+      protein: first.protein,
+      role: first.role,
+      replicate: first.replicate,
+      membrane: first.membrane,
+      regions: regions(),
+    });
+  const alt = project.images[6].id,
+    rejected = project.images[7].id;
+  project = updateRealImage(project, rejected, { excluded: true });
+  expect(competingExposures(project, first)).toHaveLength(3);
+  expect(() => selectExposureSource(project, rejected)).toThrow(/excluded/i);
+  const selected = selectExposureSource(project, alt);
+  expect(selected.images[7]).toBe(project.images[7]);
+  expect(selected.images[0].excluded).toBe(true);
+  expect(selected.images[6].exposureSourceId).toBe(alt);
+  expect(selected.images[6].history.at(-1)?.reason).toContain(alt);
+  expect(
+    descriptiveStatistics(selected).find((r) => r.sample === "Treatment")?.n,
+  ).toBe(3);
+  expect(
+    results(selected)
+      .filter((r) => r.imageId === first.id)
+      .every((r) => r.status === "blocked"),
+  ).toBe(true);
+  const archived = await exportRealProject(selected);
+  const restored = await importRealProject(archived);
+  expect(restored.images[0].exposureSourceId).toBe(alt);
+  const reswitched = selectExposureSource(restored, first.id);
+  expect(reswitched.images[0].excluded).toBe(false);
+  expect(reswitched.images[6].excluded).toBe(true);
+  expect(reswitched.images[7].excluded).toBe(true);
+  expect(selectExposureSource(reswitched, first.id)).toBe(reswitched);
+  const remapped = updateRealImage(reswitched, first.id, {
+    membrane: "another",
+  });
+  expect(remapped.images[6].exposureSourceId).toBeUndefined();
+  expect(remapped.images[6].excluded).toBe(false);
+  expect(remapped.images[7].excluded).toBe(true);
+  await expect(exportRealProject(remapped)).resolves.toBeDefined();
 });

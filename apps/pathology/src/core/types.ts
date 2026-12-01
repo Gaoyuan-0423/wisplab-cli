@@ -22,6 +22,7 @@ export interface ThresholdConfig {
   controlThreshold: number | null;
   /** 标定所用的对照片文件名（展示与 Methods 用） */
   controlImageName: string | null;
+  controlProfileId?: StainProfileId;
 }
 
 export interface SegmentationConfig {
@@ -168,6 +169,8 @@ export interface SampleRecord {
   name: string;
   group: string;
   imageName: string;
+  specimenId?: string;
+  profileId?: StainProfileId;
   addedAt: number;
   metrics: RoiMetrics;
 }
@@ -186,6 +189,7 @@ export interface ProjectState {
   stainOverrides: Partial<Record<StainProfileId, [Vec3, Vec3]>>;
   rois: Roi[];
   samples: SampleRecord[];
+  sampleUnitMode?: 'image' | 'specimen';
 }
 
 /** 引擎随分析产出的质检指标（诊断顾问消费） */
@@ -215,6 +219,7 @@ export interface AnalysisResult {
   backgroundLevel: number;
   /** 叠加层：染色预设为阳性填充，IF 为双通道掩膜 */
   overlay: ImageData | null;
+  stainReview?: import('./analysis/engine.ts').StainReviewLayers;
   /** 仅 if_coloc 模式非空 */
   coloc: ColocResult | null;
   /** 质检指标（染色预设分析；IF 模式为 null） */

@@ -33,17 +33,20 @@ test('the IF command and MCP tool measure native pixels and reproduce one indepe
   writeFileSync(path, targetTiff(pixels));
   const field = { file:'raw.tif', fieldId:'f01', group:'A', sample:'001', well:'01', channel:0, manualCount:2,
     background:[{ x:0, y:0, width:1, height:1 }] };
-  const plan = { fields:[field], metric:'perNucleus' };
+  const plan = { fields:[{ ...field, focusBatch:'same acquisition', focusReview:'suspect' }], metric:'perNucleus' };
   writeFileSync(join(dir,'plan.json'), JSON.stringify(plan));
   const cli = spawnSync(process.execPath, [join(root,'cli.mjs'),'if-intensity',join(dir,'plan.json'),'--config',configPath], { encoding:'utf8' });
   assert.equal(cli.status,0,cli.stderr);
   const result = JSON.parse(cli.stdout);
   assert.equal(result.fields[0].values.rawIntegrated,80000);
   assert.equal(result.samples[0].value,38000);
+  assert.equal(result.fields[0].details.focusStatus,'low-information');
+  assert.equal(result.fields[0].details.focusBatch,'same acquisition');
+  assert.equal(result.fields[0].details.focusReview,'suspect');
   assert.equal(result.provenance.status,'success');
   const handle = createMcpHandler({ cfg:loadConfig(configPath) });
   const reply = await handle({ jsonrpc:'2.0', id:1, method:'tools/call', params:{ name:'if_quantify',
-    arguments:{ plan:{ ...plan, fields:[{ ...field, file:path }] } },
+    arguments:{ plan:{ ...plan, fields:[{ ...plan.fields[0], file:path }] } },
     _meta:{ 'io.modelcontextprotocol/protocolVersion':'2026-07-28', 'io.modelcontextprotocol/clientCapabilities':{} } } });
   assert.equal(reply.result.isError,false,reply.result.content[0].text);
   assert.deepEqual(JSON.parse(reply.result.content[0].text).fields, result.fields);

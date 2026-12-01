@@ -296,3 +296,30 @@
     animation: none;
   }
 }
+
+.publication-more-charts,
+.publication-crop-proposal {
+  border: 1px solid #d7e1dc;
+  border-radius: 5px;
+  margin-top: 10px;
+  padding: 8px 10px;
+}
+.publication-more-charts label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 12px;
+}
+.publication-panel .publication-more-charts input {
+  width: auto;
+  min-height: 0;
+}
+.publication-crop-proposal img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+}
+.publication-crop-proposal button {
+  margin: 6px 6px 0 0;
+}

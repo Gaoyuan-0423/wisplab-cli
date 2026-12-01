@@ -48,3 +48,23 @@ describe('IF figure source fidelity and export', () => {
     expect(entries['ppt/slides/slide2.xml']).toBeDefined();
   });
 });
+
+it('keeps one calibrated display scale despite pixel rounding, including when a crop touches the image edge', async () => {
+  const { calibratedCrop } = await import('./if-figure.ts');
+  const source = { ...target, image: {...target.image,width:100,height:120} };
+  const fields = [0.52, 0.86, 0.52, 0.86].map((mpp,i) => ({...field,id:String(i), mpp, target:source,nuclei:undefined}));
+  const physical={widthUm:20,heightUm:18};
+  const rows=fields.map(f=>({field:f,mpp:f.mpp,images:{target:png},crop:calibratedCrop(f,20,18,{x:100,y:120})}));
+  expect(rows[1].crop).toEqual({x:77,y:99,width:23,height:21});
+  expect(()=>calibratedCrop({...fields[0],mpp:undefined},20,18,{x:0,y:0})).toThrow(/calibration/);
+  expect(()=>calibratedCrop(fields[0],200,18,{x:0,y:0})).toThrow(/exceeds/);
+  const pages=layoutIfFigure(rows,'en',1,undefined,physical);
+  const images=pages.flatMap(p=>p.objects.filter(obj=>obj.kind==='image'));
+  const scale=images.map((im,i)=>im.width/(rows[i].mpp*rows[i].crop.width));
+  scale.forEach(v=>expect(v).toBeCloseTo(scale[0],10));
+  const bars=pages.flatMap(p=>p.objects.filter(obj=>obj.kind==='bar'));
+  bars.forEach(bar=>expect(bar.width).toBeCloseTo(bars[0].width,10));
+  expect(pages[1].notes).toContain('actualWidthUm');
+  const entries=unzipSync(new Uint8Array(await (await ifFigurePptx(pages)).arrayBuffer()));
+  expect(strFromU8(entries['ppt/notesSlides/notesSlide2.xml'])).toContain('physicalWindowUm');
+});

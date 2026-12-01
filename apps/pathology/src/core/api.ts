@@ -4,6 +4,7 @@
  */
 import { evaluateDiagnostics, type DiagnosticsReport } from './advisor.ts';
 import { generateMethodsEn, generateMethodsZh } from './methods.ts';
+import { summarizeSpecimens } from './specimen-summary.ts';
 import { compareGroups } from './analysis/statistics.ts';
 import { METRIC_LABELS } from './api-labels.ts';
 import type { MetricKey } from './api-labels.ts';
@@ -21,6 +22,8 @@ export interface FullReport {
   metrics: Record<string, number | null>;
   /** 每样本指标（样本库） */
   samples: Array<Record<string, unknown>>;
+  sampleUnitMode?: ProjectState['sampleUnitMode'];
+  specimenSummary?: ReturnType<typeof summarizeSpecimens>;
   /** 组间统计（样本 ≥2 组时） */
   statistics: Record<string, unknown> | null;
   /** 体检诊断 */
@@ -41,10 +44,12 @@ const METRIC_KEYS: MetricKey[] = [
 export interface SampleStatsSource {
   samples: SampleRecord[];
   metric: MetricKey;
+  mode?: ProjectState['sampleUnitMode'];
 }
 
 /** 由样本库构造分组值（与 UI 统计面板同逻辑） */
 export function groupsFromSamples(source: SampleStatsSource): { name: string; values: number[] }[] {
+  if (source.mode === 'specimen') return summarizeSpecimens(source.samples, source.metric).groups;
   const byGroup = new Map<string, number[]>();
   for (const sample of source.samples) {
     const value = sample.metrics[source.metric];
@@ -56,6 +61,12 @@ export function groupsFromSamples(source: SampleStatsSource): { name: string; va
   return [...byGroup.entries()].map(([name, values]) => ({ name, values }));
 }
 
+export function compareSampleGroups(groups: ReturnType<typeof groupsFromSamples>) {
+  return groups.length >= 2 && groups.every(group => group.values.length >= 2)
+    ? compareGroups(groups)
+    : null;
+}
+
 /** 诊断 + 报告组装（分析结果由调用方提供——UI 走 Worker，测试可直接喂） */
 export function buildFullReport(
   project: ProjectState,
@@ -63,11 +74,8 @@ export function buildFullReport(
   qc: import('./analysis/engine.ts').EngineQc | null,
   statsSource: SampleStatsSource | null,
 ): FullReport {
-  const groups = statsSource ? groupsFromSamples(statsSource) : [];
-  const statsReport =
-    groups.length >= 2 && groups.reduce((sum, g) => sum + g.values.length, 0) >= 4
-      ? compareGroups(groups)
-      : null;
+  const groups = statsSource ? groupsFromSamples({ ...statsSource, mode: statsSource.mode ?? project.sampleUnitMode }) : [];
+  const statsReport = compareSampleGroups(groups);
 
   const diagnostics = evaluateDiagnostics({ project, result, qc, statsReport });
 
@@ -79,6 +87,8 @@ export function buildFullReport(
   }
 
   return {
+    sampleUnitMode: statsSource?.mode ?? project.sampleUnitMode ?? 'image',
+    ...(statsSource && (statsSource.mode ?? project.sampleUnitMode) === 'specimen' ? { specimenSummary: summarizeSpecimens(statsSource.samples, statsSource.metric) } : {}),
     generatedAt: new Date().toISOString(),
     appVersion: '0.1.0',
     image: project.image,
@@ -96,6 +106,7 @@ export function buildFullReport(
     samples: project.samples.map((sample) => ({
       name: sample.name,
       group: sample.group,
+      specimenId: sample.specimenId ?? null,
       imageName: sample.imageName,
       ...Object.fromEntries(METRIC_KEYS.map((key) => [METRIC_LABELS[key], sample.metrics[key]])),
     })),

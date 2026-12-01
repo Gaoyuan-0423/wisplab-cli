@@ -69,6 +69,18 @@ describe('generateMethodsZh / En', () => {
     expect(en).toContain('0.5 μm/px');
   });
 
+  it('reports the actual assay and segmentation path in both languages', () => {
+    const he = { ...project, profileId: 'h_eosin' as const };
+    const masson = { ...project, profileId: 'masson' as const };
+    expect(generateMethodsZh(he, result)).toContain('伊红');
+    expect(generateMethodsEn(he, result)).toContain('eosin');
+    expect(generateMethodsZh(masson, result)).toContain('苯胺蓝');
+    expect(generateMethodsEn(masson, result)).toContain('aniline blue');
+    expect(generateMethodsZh(masson, result)).not.toContain('DAB');
+    expect(generateMethodsEn(he, {...result, nuclearThresholdUsed: -1})).toContain('AI model mask');
+    expect(generateMethodsEn({...project, profileId:'if_coloc'}, result)).toContain('Manders');
+  });
+
   it('自定义向量在 Methods 中明示', () => {
     const customized = {
       ...project,

@@ -14,6 +14,7 @@ export const ifPlanSchema = {
         properties: { file: name, fieldId: name, channel, group: name, sample: name, well: name,
           background: { type: 'array', items: rect, maxItems: 1000 },
           manualCount: nonnegative, nuclearChannel: channel, nuclearFile: name, countReviewed: { type: 'boolean' },
+          focusBatch: name, focusReview: { type: 'string', enum: ['clear', 'suspect'] },
           minArea: positive, threshold: nonnegative, mpp: { type: 'number', exclusiveMinimum: 0 } } } },
   },
 };

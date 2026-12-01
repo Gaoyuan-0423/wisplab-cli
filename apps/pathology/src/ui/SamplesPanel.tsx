@@ -1,6 +1,7 @@
 import { t, useLanguage } from '../i18n.ts';
 import { useMemo, useState } from 'react';
-import { compareGroups } from '../core/analysis/statistics.ts';
+import { compareSampleGroups, groupsFromSamples } from '../core/api.ts';
+import { summarizeSpecimens } from '../core/specimen-summary.ts';
 import { groupBarChartSvg } from '../core/chart.ts';
 import {
   downloadBlob,
@@ -20,6 +21,7 @@ interface SamplesPanelProps {
   statsMetric: MetricKey;
   canAddSample: boolean;
   disabled: boolean;
+  onSampleUnitMode: (mode: "image" | "specimen") => void;
   onAddSample: (group: string) => void;
   onUpdateSample: (id: string, patch: Partial<SampleRecord>) => void;
   onDeleteSample: (id: string) => void;
@@ -39,10 +41,11 @@ const METRIC_OPTIONS: MetricKey[] = [
 
 export default function SamplesPanel({
   project,
-  statsMetric: externalMetric,
+  statsMetric: metric,
   canAddSample,
   disabled,
   onAddSample,
+  onSampleUnitMode,
   onUpdateSample,
   onDeleteSample,
   onStatus,
@@ -52,23 +55,13 @@ export default function SamplesPanel({
   const language = useLanguage();
   const [groupValue, setGroup] = useState<string | null>(null);
   const group = groupValue ?? t('对照组');
-  const [metric, setMetric] = useState<MetricKey>(externalMetric);
 
-  const groups = useMemo(() => {
-    const byGroup = new Map<string, number[]>();
-    for (const sample of project.samples) {
-      const value = sample.metrics[metric];
-      const numeric = typeof value === 'number' && Number.isFinite(value) ? value : null;
-      if (numeric === null) continue;
-      const list = byGroup.get(sample.group) ?? [];
-      list.push(numeric);
-      byGroup.set(sample.group, list);
-    }
-    return [...byGroup.entries()].map(([name, values]) => ({ name, values }));
-  }, [project.samples, metric]);
+  const mode = project.sampleUnitMode ?? 'image';
+  const summary = useMemo(() => mode === 'specimen' ? summarizeSpecimens(project.samples, metric) : null, [mode, project.samples, metric]);
+  const groups = useMemo(() => summary?.groups ?? groupsFromSamples({samples: project.samples, metric}), [summary, project.samples, metric]);
 
   const report = useMemo(
-    () => (groups.reduce((sum, g) => sum + g.values.length, 0) >= 4 && groups.length >= 2 ? compareGroups(groups) : null),
+    () => compareSampleGroups(groups),
     [groups],
   );
 
@@ -105,6 +98,15 @@ export default function SamplesPanel({
       <p className="panel-note">
         {t("每张图分析后可加入样本库，保存指标、原文件和分析设置；历史条目若缺原图会明确提示。比较处理组请分别加入并标注分组。")}</p>
 
+      {project.samples.length > 0 && <label className="field-row">{t('统计单位')}
+        <select value={mode} onChange={e => onSampleUnitMode(e.target.value as typeof mode)}>
+          <option value="image">{t('每张图像（各图独立）')}</option><option value="specimen">{t('独立生物样本')}</option>
+        </select></label>}
+      {summary && <p className="panel-note">{t('请只合并相同染色指标和采集条件的视野。每组至少两个有值的独立样本才能比较。')}</p>}
+      {summary && <p className="panel-note" role="status">{summary.issues.includes('incomplete') ? t('请给每个视野填写样本编号和分组。') :
+        summary.issues.includes('mixed-stains') ? t('样本库包含不同染色预设，请分开比较。') :
+        summary.issues.includes('cross-group') ? t('同一样本出现在不同组，不能按独立组比较。') :
+        t('同一样本的有效视野先等权平均，每个样本贡献一个值。') + '  n = ' + summary.specimens.length}</p>}
       {project.samples.length > 0 && (
         <ul className="roi-list">
           {project.samples.map((sample) => (
@@ -115,6 +117,8 @@ export default function SamplesPanel({
                 onChange={(event) => onUpdateSample(sample.id, { group: event.target.value })}
                 aria-label={t("分组")}
               />
+              {mode === 'specimen' && <input value={sample.specimenId ?? ''} placeholder={t('生物样本编号')}
+                aria-label={t('生物样本编号') + ' · ' + sample.name} onChange={e => onUpdateSample(sample.id, { specimenId: e.target.value })} />}
               <span className="roi-size" title={sample.imageName}>{sample.name}</span>
               <button type="button" className="link-button" onClick={() => onDeleteSample(sample.id)}>
                 {t("删除")}</button>
@@ -128,10 +132,7 @@ export default function SamplesPanel({
           <label>{t("比较指标")}</label>
           <select
             value={metric}
-            onChange={(event) => {
-              setMetric(event.target.value as MetricKey);
-              onStatsMetricChange(event.target.value as MetricKey);
-            }}
+            onChange={event => onStatsMetricChange(event.target.value as MetricKey)}
           >
             {METRIC_OPTIONS.map((key) => (
               <option key={key} value={key}>{t(METRIC_LABELS[key])}</option>
@@ -200,7 +201,7 @@ export default function SamplesPanel({
             <button
               type="button"
               onClick={() => {
-                exportWorkbook(project.samples, report, project, analysisResult);
+                exportWorkbook(project.samples, report, project, analysisResult, metric);
                 onStatus('已导出 Excel（指标/统计/Methods/项目信息）', 'ok');
               }}
             >

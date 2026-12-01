@@ -11,6 +11,8 @@ export const PUBLICATION_SOURCE_KINDS = [
 ] as const;
 export type PublicationSourceKind = (typeof PUBLICATION_SOURCE_KINDS)[number];
 
+export type PublicationChartStyle = "bars" | "paired" | "effect";
+
 /** Presentation geometry is independent of measurement regions and revisions. */
 export interface PublicationRow {
   id: string;
@@ -24,10 +26,19 @@ export interface PublicationSettings {
   title: string;
   presentation?: "paper" | "review";
   chartProtein?: string;
-  chartStyle?: "bars" | "paired";
+  additionalChartProteins?: string[];
+  chartStyle?: PublicationChartStyle;
   widthMm: number;
   rows: PublicationRow[];
   sources: { imageId: string; kind: PublicationSourceKind }[];
+}
+
+export function selectedChartProteins(
+  settings?: PublicationSettings,
+): string[] {
+  return settings?.chartProtein
+    ? [settings.chartProtein, ...(settings.additionalChartProteins ?? [])]
+    : [];
 }
 
 const id = z
@@ -41,7 +52,11 @@ export const publicationSchema = z
     title: z.string().max(200),
     presentation: z.enum(["paper", "review"]).optional(),
     chartProtein: z.string().max(200).optional(),
-    chartStyle: z.enum(["bars", "paired"]).optional(),
+    additionalChartProteins: z
+      .array(z.string().min(1).max(200))
+      .max(23)
+      .optional(),
+    chartStyle: z.enum(["bars", "paired", "effect"]).optional(),
     widthMm: z.number().min(80).max(200),
     rows: z
       .array(
@@ -82,6 +97,14 @@ export function validatePublicationSettings(
   images: { id: string; width: number; height: number }[],
 ): PublicationSettings {
   const settings = publicationSchema.parse(value);
+  const proteins = selectedChartProteins(settings);
+  if (
+    (!settings.chartProtein && settings.additionalChartProteins?.length) ||
+    new Set(proteins).size !== proteins.length
+  )
+    throw new Error(
+      "Invalid or duplicate figure proteins / 图版蛋白为空或重复",
+    );
   const known = new Map(images.map((image) => [image.id, image]));
   if (
     new Set(settings.rows.map((row) => row.id)).size !== settings.rows.length ||

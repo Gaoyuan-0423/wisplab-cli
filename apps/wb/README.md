@@ -49,9 +49,9 @@ The default figure combines bars, individual-unit points, and mean ± SD, with a
 
 The example contains **8 images, 2 batches, a target and reference at 2 exposures, and the same 6 samples representing 6 experimental units across batches**. Repeated exposures or loading do not increase the number of independent samples. [演示边界 / Demo boundaries](docs/demo-boundary.md)
 
-真实 WB 工作区的 **图版与原始数据** 支持将多行目标蛋白和内参条带与一个目标蛋白的定量图并排导出。论文图和带来源信息的复核图均可保存为 SVG、PNG 或可编辑 PPTX。
+真实 WB 工作区的 **图版与原始数据** 支持将多行目标蛋白和内参条带与多个目标蛋白各自的定量图并排导出。论文图和带来源信息的复核图均可保存为 SVG、PNG 或可编辑 PPTX。
 
-In the real WB workspace, **Figure and source data** can place multiple target and reference strips beside one target protein’s quantification chart. Export manuscript or source-annotated review layouts as SVG, PNG, or editable PowerPoint.
+In the real WB workspace, **Figure and source data** can place multiple target and reference strips beside the corresponding quantification charts for multiple target proteins. Export manuscript or source-annotated review layouts as SVG, PNG, or editable PowerPoint.
 
 ## 教程与首次体验 / Guides and first use
 

@@ -38,7 +38,7 @@ Testing is off by default. When explicitly enabled for a confirmed two-condition
 
 The demonstration contains **8 synthetic images, 2 batches, a target and reference at 2 exposures, and the same 6 samples representing 6 experimental units across batches**. Repeated exposures or loading do not increase independent sample count. See [demo boundaries](docs/demo-boundary.md).
 
-In the real WB workspace, **Figure and source data** can place multiple target and reference strips beside one target protein’s quantification chart. Export manuscript or source-annotated review layouts as SVG, PNG, or editable PowerPoint.
+In the real WB workspace, **Figure and source data** can place multiple target and reference strips beside the corresponding quantification charts for multiple target proteins. Export manuscript or source-annotated review layouts as SVG, PNG, or editable PowerPoint.
 
 ## Guides and first use
 

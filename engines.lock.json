@@ -8,7 +8,7 @@
       "bundled": {
         "path": "apps/wb",
         "upstreamRevision": "5615e0bd3e8550e7886ef9798cb272faff231a7d",
-        "tree": "7e8a4d48101e6df57f12809ecb5031f742faa82b"
+        "tree": "c4bae3378ad15e39f7fcaf2d41897df01e1386f6"
       }
     },
     "ihc": {
@@ -17,7 +17,7 @@
       "bundled": {
         "path": "apps/pathology",
         "upstreamRevision": "79df1346fe222935e79507f8103fc99d028b859e",
-        "tree": "ee747c0c59e1a5f1ac980ec42834526739e8c557"
+        "tree": "c0c6dd130f9edc66b2d7005e38df62d38834c9e7"
       }
     },
     "pcr": {
@@ -26,7 +26,7 @@
       "bundled": {
         "path": "apps/pcr",
         "upstreamRevision": "d4e8291749c8459dff5d9351c9e7dcbadea564a2",
-        "tree": "082397fd62f5a01824fff624a55d3efc3c1954c0"
+        "tree": "6d29603da2162a165bd0d98d61e96742681ac9d7"
       }
     }
   }

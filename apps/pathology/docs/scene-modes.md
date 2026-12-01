@@ -16,7 +16,15 @@
 
 切换场景不会删除当前图像、ROI 或标尺。当前会话内返回“常规与特殊染色”时，会使用上次选择的 H&E 或 Masson。旧版保存的项目继续使用相同的本地存储格式，并按其预设显示所属场景；无图像时选择的模式也可以保存和恢复。
 
-本轮只调整入口、参数呈现及切换时的结果刷新。阈值、核分割门控和样本库继续使用当前项目的设置，切换染色后应核对这些参数。折叠核分割设置不会停止核分割计算；结果指标、算法、默认数值与导出格式保持原有定义。双通道共定位使用 RGB 工作图；IF 场景下的“荧光强度、统计与排版”读取原始 8/16 位二维图像。
+切换染色后应核对阈值和核分割门控。折叠核分割设置时仍会计算细胞核。双通道共定位使用 RGB 工作图；IF 场景下的“荧光强度、统计与排版”读取原始 8/16 位二维图像。
+
+## 明场染色复核与样本统计
+
+在图像下方展开“染色通道与区域复核”，选择整图或已绘制的 ROI。同一范围的原图、苏木精通道、扣背景后的目标通道与阳性面积掩膜可一起导出为 PNG。目标通道随预设切换为 DAB、伊红或苯胺蓝。IHC 可切换为核中心分级，逐核 CSV 保存工作图坐标、核内平均 OD 和分级阈值。H-score 按核内 DAB 计算，范围为 0–300。
+
+阴性对照和样本使用同一组染色向量、目标通道和背景扣除。更改染色预设、向量、背景百分位或允许假阳率后，可用保存的对照片重新标定。旧项目中由默认 DAB 向量生成、与当前染色不匹配的标定，打开时会提示重新标定。
+
+多个视野来自同一独立样本时，选择“独立生物样本”，按动物或患者填写稳定编号。每个样本的有效视野等权平均，样本均值进入统计和作图。Excel 同时保存逐视野指标与当前比较指标的样本均值。编号缺失、编号跨组、记录的染色预设不同或任一组不足两个有效独立样本时，不计算独立组检验。
 
 ## 开发与发布交接
 
@@ -38,3 +46,9 @@
 Assign group, independent sample, well and field IDs before comparing groups. The workbench averages fields within wells and wells within samples; dots represent samples. Confirm comparable acquisition and independent unpaired samples to enable two-sided Welch tests. Multiple groups use Holm adjustment across all pairs. Export the chart as SVG or PNG, the workbook as XLSX, and the representative figure as editable PowerPoint with a PNG preview. Optional PZFX contains the original sample-level data table. All calculations and exports run locally in WispLab.
 
 代表图对配对通道采用同一裁剪框和统一的显示规则。填写可信的 µm/px 后方可生成物理标尺。工作预览用于检查背景或核掩膜，原始像素单独用于定量。支持单平面、非交错灰度/RGB PNG 和单页条带 TIFF（8/16 位无符号）；单图上限 256 MiB、32 Mi 像素。Z/T、多页和有损压缩图像需要先在采集软件中明确原始平面。
+
+荧光强度工作台在原始目标通道上记录归一化方差与相邻像素的清晰度分数。在视野设置填写同标记、同光路和采集参数的批次号后，可与同批次、同通道、尺寸、位深和标定的其他视野比较。至少两个有效对照时，低于其他视野中位数一半会提示复核。信号或纹理不足会单独标识。人工判断随项目保存，Excel 的视野表列出评分、比较依据与判断，方法页记录公式，样本汇总继续沿用原有纳入规则。
+
+代表图里为全部选中视野填写可信的正方形像素尺寸后，可用“跨视野统一物理倍率”设置 µm 宽度与高度。点击各张源图设置裁剪中心，原始像素裁剪及四舍五入后的实际物理尺寸保存在 PPTX 备注。标尺和视野以同一显示比例输出。
+
+For focus review, enter an acquisition series ID for fields sharing the marker, optics and imaging settings. Field-level scores, the peer median and the manual assessment are included in the workbook. The physical-scale figure option accepts a window in µm, uses each calibrated source pixel size and records actual crop dimensions in PowerPoint notes.

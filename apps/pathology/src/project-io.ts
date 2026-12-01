@@ -6,7 +6,7 @@ import type { AnalysisResult, MetricKey, ProjectState, StainProfileId } from './
 import { array, bool, integer, invalid, nullable, number, numeric, object, oneOf, packProject, record, string, unpackProject } from './project-archive';
 
 export type AnalysisSettings = Pick<ProjectState, 'profileId' | 'threshold' | 'segmentation' | 'calibration' | 'coloc' | 'stainOverrides' | 'rois'>;
-export type SavedAnalysis = Omit<AnalysisResult, 'overlay'>;
+export type SavedAnalysis = Omit<AnalysisResult, 'overlay' | 'stainReview'>;
 export interface SampleSource { image: File | null; control: File | null; settings: AnalysisSettings; analysis: SavedAnalysis | null; modelName: string | null }
 export interface PathologySources { main: File | null; control: File | null; samples: Record<string, SampleSource> }
 export interface IfWorkspaceSettings { ifFigureSettings?: IfFigureSettings; ifStatsSettings?: IfStatsSettings }
@@ -19,12 +19,12 @@ export function analysisSettings(project: ProjectState): AnalysisSettings {
 }
 export function savedAnalysis(analysis: AnalysisResult | null): SavedAnalysis | null {
   if (!analysis) return null;
-  const { overlay: _overlay, ...data } = analysis;
+  const { overlay: _overlay, stainReview: _review, ...data } = analysis;
   return data;
 }
 
 const profile = oneOf('h_dab', 'h_eosin', 'masson', 'if_coloc');
-const threshold = object({ mode: oneOf('auto', 'manual', 'control'), method: oneOf('otsu', 'triangle', 'mean_sd', 'kapur'), manualValue: number, backgroundPercentile: number, controlFalsePositiveRate: number, controlThreshold: nullable(number), controlImageName: nullable(string) });
+const threshold = object({ mode: oneOf('auto', 'manual', 'control'), method: oneOf('otsu', 'triangle', 'mean_sd', 'kapur'), manualValue: number, backgroundPercentile: number, controlFalsePositiveRate: number, controlThreshold: nullable(number), controlImageName: nullable(string) }, { controlProfileId: profile });
 const segmentation = object({ minAreaPx: number, maxAreaPx: number, minCircularity: number });
 const calibration = object({ mpp: nullable(number) });
 const coloc = object({ channelA: oneOf(0, 1, 2), channelB: oneOf(0, 1, 2), thresholdMode: oneOf('auto', 'manual'), manualA: number, manualB: number, backgroundPercentile: number });
@@ -39,7 +39,7 @@ const analysisCheck = object({ requestId: integer(), overall: metrics, perRoi: a
   coloc: nullable(object({ channelA: number, channelB: number, pearsonAll: numeric, pearsonMasked: numeric, mandersM1: number, mandersM2: number, thresholdA: number, thresholdB: number, backgroundA: number, backgroundB: number })),
   qc: nullable(object({ tissueFraction: number, saturatedFraction: number, otsuSeparation: number, rejectedByArea: integer(), rejectedByCircularity: integer(), borderFraction: number })), aiUsed: bool, aiModelLoaded: nullable(string), warnings: array(string) });
 const imageCheck = object({ name: string, sourceType: oneOf('PNG', 'JPEG', 'TIFF', 'TIFF16'), sourceWidth: integer(1), sourceHeight: integer(1), workingWidth: integer(1, 4096), workingHeight: integer(1, 4096), workingScale: number, bitsPerSample: oneOf(8, 16) }, { note: string });
-const projectCheck = object({ version: oneOf(1), image: nullable(imageCheck), ...settingsFields, samples: array(object({ id: string, name: string, group: string, imageName: string, addedAt: number, metrics }), 10000) });
+const projectCheck = object({ version: oneOf(1), image: nullable(imageCheck), ...settingsFields, samples: array(object({ id: string, name: string, group: string, imageName: string, addedAt: number, metrics }, { specimenId: string, profileId: profile }), 10000) }, { sampleUnitMode: oneOf('image', 'specimen') });
 const viewCheck = object({ showOverlay: bool, statsMetric: oneOf('positiveFraction', 'labelingIndex', 'hScore', 'integratedOpticalDensity', 'meanOpticalDensity', 'densityPerMm2'), lastStainProfile: profile, modelName: nullable(string), modelRequested: bool });
 type SampleRef = Omit<SampleSource, 'image' | 'control'> & { image: number | null; control: number | null };
 interface PackageState extends IfWorkspaceSettings {

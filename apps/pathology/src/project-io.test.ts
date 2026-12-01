@@ -36,8 +36,8 @@ describe('Pathology project package', () => {
     const field = newIfField(project.sources!.main!, 'F01', 0, 'field-1');
     project.ifTask = 'intensity';
     project.ifStatsSettings = { metric: 'perNucleus', confirmedDesign: null };
-    project.ifFigureSettings = { selection: { 'field-1': true }, crops: { 'field-1': { x: 0, y: 0, width: 2, height: 1 } }, white:'80', withChart:false };
-    project.ifFields = [{ ...field, nuclearMode: 'file', nuclearFile: new File(['nuclear plane'], 'nuclei.tif'),
+    project.ifFigureSettings = { selection: { 'field-1': true }, crops: { 'field-1': { x: 0, y: 0, width: 2, height: 1 } }, white:'80', withChart:false, physicalCrop:{widthUm:'0.8', heightUm:'1.0', centers:{'field-1':{x:1,y:2}}} };
+    project.ifFields = [{ ...field, focusBatch:'Alexa 488', focusReview:'suspect', nuclearMode: 'file', nuclearFile: new File(['nuclear plane'], 'nuclei.tif'),
       nuclearChannel: 0, countReviewed: true, background: [{ x: 0, y: 0, width: 2, height: 1 }], group: 'A', sample: '001', well: 'W1' }];
     const { blob } = await exportPathologyProject(project, view, null);
     const { project: restored } = await importPathologyProject(blob);
