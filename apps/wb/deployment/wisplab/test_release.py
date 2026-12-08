@@ -77,14 +77,24 @@ class ReleaseTests(unittest.TestCase):
         packager = r.load_module('portal_package_test', 'package-release.py')
         portal = (self.root / 'portal').resolve()
         portal.mkdir()
-        for name, data in [('index.html', '<html><script type="module" src="./locale.js"></script></html>'),
-                           ('styles.css', 'body{}'), ('favicon.svg', '<svg/>'), ('locale.js', 'export const locale = "en";')]:
+        for name, data in [('index.html', '<html><script type="module" src="./locale.js"></script><script type="module" src="./portal.js"></script><img src="./img/wb.png"></html>'),
+                           ('styles.css', 'body{}'), ('favicon.svg', '<svg/>'),
+                           ('locale.js', 'export const locale = "en";'),
+                           ('portal.js', 'export const portal = true;')]:
             (portal / name).write_text(data)
+        (portal / 'img').mkdir()
+        (portal / 'img' / 'wb.png').write_bytes(b'\x89PNG\r\n\x1a\n')
         files = packager.collect_files(portal, portal=True)
         packager.check_index('portal', files)
         self.assertIn('locale.js', files)
+        self.assertIn('portal.js', files)
+        self.assertIn('img/wb.png', files)
         with self.assertRaisesRegex(packager.PackageError, 'missing built asset'):
             packager.check_index('portal', {k: v for k, v in files.items() if k != 'locale.js'})
+        (portal / 'img' / 'unexpected.js').write_text('export const bad = true;')
+        with self.assertRaisesRegex(packager.PackageError, 'only locale.js'):
+            packager.collect_files(portal, portal=True)
+        (portal / 'img' / 'unexpected.js').unlink()
         (portal / 'unexpected.js').write_text('export const unexpected = true;')
         with self.assertRaisesRegex(packager.PackageError, 'only locale.js'):
             packager.collect_files(portal, portal=True)

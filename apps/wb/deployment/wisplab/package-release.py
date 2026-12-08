@@ -35,8 +35,13 @@ REPOSITORIES = {
     "pcr": "Gaoyuan-0423/pcr-workbench",
 }
 PORTAL_FILES = {"index.html", "styles.css", "favicon.svg"}
-PORTAL_OPTIONAL_FILES = {"locale.js", "support.html", "privacy.html", "platform/client.js", "platform/wisplab.js", "platform/wisplab.css", "platform/manifest.json"}
+PORTAL_OPTIONAL_FILES = {"locale.js", "portal.js", "support.html", "privacy.html", "platform/client.js", "platform/wisplab.js", "platform/wisplab.css", "platform/manifest.json"}
+PORTAL_IMAGE = re.compile(r"img/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|webp|svg)\Z")
 PLATFORM_FILES = {"platform/client.js", "platform/wisplab.js", "platform/wisplab.css", "platform/manifest.json"}
+
+
+def portal_asset_allowed(name: str) -> bool:
+    return name in PORTAL_FILES or name in PORTAL_OPTIONAL_FILES or bool(PORTAL_IMAGE.fullmatch(name))
 ORT_FILES = {"ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs",
              "ort-wasm-simd-threaded.jsep.wasm", "ort-wasm-simd-threaded.jsep.mjs"}
 FORBIDDEN_COMPONENTS = {
@@ -198,8 +203,8 @@ def collect_files(root: Path, *, portal: bool = False) -> dict[str, bytes]:
     if "index.html" not in collected:
         raise PackageError(f"Built index.html is missing: {root}")
     if portal and (not PORTAL_FILES.issubset(collected)
-                   or set(collected) - PORTAL_FILES - PORTAL_OPTIONAL_FILES):
-        raise PackageError("Portal requires index.html, styles.css, favicon.svg; only locale.js, the verified platform assets and excluded .qa/ are additionally allowed.")
+                   or any(not portal_asset_allowed(name) for name in collected)):
+        raise PackageError("Portal requires index.html, styles.css, favicon.svg; only locale.js, portal.js, img/* screenshots, the verified platform assets and excluded .qa/ are additionally allowed.")
     validate_platform(collected)
     return collected
 
