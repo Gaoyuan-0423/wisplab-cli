@@ -36,7 +36,7 @@ test("every explicit portal text and accessibility label has both language entri
     "utf8",
   );
   const used = new Set(
-    [...html.matchAll(/data-i18n(?:-aria-label|-content)?="([^"]+)"/g)].map(
+    [...html.matchAll(/data-i18n(?:-aria-label|-content|-alt)?="([^"]+)"/g)].map(
       (match) => match[1],
     ),
   );
