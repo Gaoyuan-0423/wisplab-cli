@@ -54,7 +54,7 @@ def source_portal(sha, output):
     directory = f"{sha}:{PORTAL_PATH}"
     names = subprocess.check_output(["git", "ls-tree", "-r", "--name-only", directory], cwd=ROOT,
                                     text=True).splitlines()
-    selected = set(names) & (PACKAGER.PORTAL_FILES | PACKAGER.PORTAL_OPTIONAL_FILES)
+    selected = {name for name in names if PACKAGER.portal_asset_allowed(name)}
     if not PACKAGER.PORTAL_FILES <= selected:
         raise ValueError("Missing portal files at pinned commit")
     for name in sorted(selected):

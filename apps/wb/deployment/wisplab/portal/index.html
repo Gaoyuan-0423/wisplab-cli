@@ -3,566 +3,1269 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#4f46e5" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f7f8fc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131520" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
       data-i18n-content="page.description"
-      content="WispLab 实验分析工具：Western blot 条带识别、IHC 免疫组化、H&amp;E／Masson 染色、IF 双通道共定位与 PCR 数据分析。选择工具，从图像与表格开始。"
+      content="WispLab：本地优先的湿实验定量工作台。在浏览器、桌面端或 CLI / MCP 中完成 Western blot、BlotLens 复核、IHC/染色、IF 共定位与荧光强度及 qPCR 分析。"
     />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
     />
-    <title data-i18n="page.title">WispLab · 实验分析工作台</title>
+    <title data-i18n="page.title">WispLab：本地优先的湿实验定量工作台</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
     <script type="module" src="./locale.js"></script>
     <script type="module" src="./platform/wisplab.js"></script>
+    <script type="module" src="./portal.js"></script>
   </head>
-  <body>
+  <body id="top">
     <a class="skip-link" href="#main" data-i18n="skip">跳到主要内容</a>
-    <header class="site-header">
-      <a
-        class="brand"
-        href="./"
-        data-language-link
-        data-i18n-aria-label="home"
-        aria-label="WispLab 首页"
-      >
-        <svg
-          class="brand-mark"
-          viewBox="0 0 40 40"
-          fill="none"
-          aria-hidden="true"
-        >
-          <rect width="40" height="40" rx="12" fill="#4f46e5" />
-          <path
-            d="M9 14.5 14.2 27 20 13l5.8 14L31 14.5"
-            stroke="white"
-            stroke-width="2.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <circle cx="30.5" cy="9.5" r="2" fill="#c7c3ff" />
-        </svg>
-        <span
-          >WispLab<span class="brand-divider" aria-hidden="true"></span
-          ><small data-i18n="brand.tagline">实验数据分析</small></span
-        >
-      </a>
-      <nav
-        class="header-nav"
-        data-i18n-aria-label="nav.label"
-        aria-label="页面导航"
-      >
-        <a href="#tools" data-i18n="nav.tools">分析工具</a>
-        <a href="#about" data-i18n="nav.about">关于工作台</a>
+
+    <header class="top">
+      <div class="top-inner wrap">
         <a
-          class="header-quick"
-          href="https://wb.wisplab.top/?mode=single"
+          class="brand"
+          href="./"
           data-language-link
-          ><span data-i18n="nav.single">单条带识别</span>
-          <span aria-hidden="true">↗</span></a
+          data-i18n-aria-label="home"
+          aria-label="WispLab 首页"
         >
-      </nav>
-      <div
-        class="language-switch"
-        role="group"
-        aria-label="选择界面语言"
-        data-i18n-aria-label="language.label"
-      >
-        <button
-          type="button"
-          data-language="zh"
-          lang="zh-CN"
-          aria-pressed="true"
-        >
-          中文
-        </button>
-        <button type="button" data-language="en" lang="en" aria-pressed="false">
-          EN
-        </button>
+          <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <rect width="40" height="40" rx="10" fill="currentColor" />
+            <path
+              d="M9 14.5 14.2 27 20 13l5.8 14L31 14.5"
+              stroke="white"
+              stroke-width="2.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="30.5" cy="9.5" r="2" fill="#D5D7FF" />
+          </svg>
+          <span class="brand-name">WispLab</span>
+        </a>
+
+        <nav class="site-nav" data-i18n-aria-label="nav.label" aria-label="本页章节">
+          <a href="#tools" data-i18n="nav.tools">工作台</a>
+          <a href="#walkthrough" data-i18n="nav.walkthrough">演示</a>
+          <a href="#ideas" data-i18n="nav.ideas">理念</a>
+          <a href="#cli" data-i18n="nav.cli">CLI 与 MCP</a>
+          <a href="#faq" data-i18n="nav.faq">问答</a>
+          <a href="#download" data-i18n="nav.download">下载</a>
+        </nav>
+
+        <div class="top-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            id="theme-toggle"
+            data-i18n-aria-label="theme.toggle"
+            aria-label="切换深浅纸面"
+          >
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8" />
+              <path
+                d="M12 2.5v2.2M12 19.3v2.2M4.8 4.8l1.6 1.6M17.6 17.6l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.8 19.2l1.6-1.6M17.6 6.4l1.6-1.6"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M20.2 14.5A8.2 8.2 0 0 1 9.5 3.8a8.5 8.5 0 1 0 10.7 10.7Z"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <div
+            class="language-switch"
+            role="group"
+            aria-label="选择界面语言"
+            data-i18n-aria-label="language.label"
+          >
+            <button type="button" data-language="zh" lang="zh-CN" aria-pressed="true">中文</button>
+            <button type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
+          </div>
+
+          <a
+            class="github-btn"
+            href="https://github.com/Gaoyuan-0423/wisplab-cli"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span>GitHub</span><span aria-hidden="true">↗</span>
+          </a>
+        </div>
       </div>
     </header>
 
     <main id="main">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <p class="eyebrow">
-            <span class="eyebrow-dot" aria-hidden="true"></span>
-            <span data-i18n="hero.eyebrow">实验分析，从这里开始</span>
-          </p>
-          <h1 id="hero-title">
-            <span data-i18n="hero.start">从实验数据，</span><br /><span
-              data-i18n="hero.bridge"
-              >到</span
-            ><span class="hero-highlight" data-i18n="hero.result"
-              >清晰结果。</span
-            >
-          </h1>
-          <p class="hero-description">
-            <span data-i18n="hero.description.first"
-              >把条带、切片与 PCR 数据带进来。</span
-            ><br class="desktop-break" /><span
-              data-i18n="hero.description.second"
-              >选择合适的工具，专注于分析本身。</span
-            >
-          </p>
-          <a class="primary-link" href="#tools"
-            ><span data-i18n="hero.choose">选择分析工具</span>
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <!-- HERO -->
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow" data-i18n="hero.eyebrow">本地优先的湿实验定量工作台 · v0.8.1</p>
+            <h1 id="hero-title">
+              <span data-i18n="hero.title.a">实验数据留在本地，</span><br /><span data-i18n="hero.title.b">每一步计算都看得见。</span>
+            </h1>
+            <p class="hero-lead" data-i18n="hero.lead">
+              WispLab 将 Western blot、病理染色、免疫荧光与 qPCR 定量收进同一套本地引擎。浏览器打开即用，也提供离线桌面端与 wisplab CLI / MCP——原图和表格留在你的电脑上，选区、背景、阈值和统计口径全程透明，结果直接导出图表、Excel 或 Prism 工程。
+            </p>
+            <div class="hero-cta-row">
+              <a class="btn btn-primary" href="#tools" data-i18n="hero.cta.primary">打开在线工作台</a>
+              <a class="btn btn-ghost" href="#download" data-i18n="hero.cta.secondary">下载桌面端与 CLI</a>
+            </div>
+            <p class="hero-meta" data-i18n="hero.meta">
+              浏览器本地计算 · macOS / Windows 离线桌面端 · CLI / MCP · MIT 许可 · 无需账号
+            </p>
+          </div>
+
+          <aside class="hero-aside" data-i18n-aria-label="abstract.label" aria-label="摘要">
+            <svg class="lab-motif" viewBox="0 0 384 78" fill="none" aria-hidden="true">
+              <!-- Panel 1: Western blot lanes & bar profile -->
+              <rect x="0.5" y="0.5" width="116" height="77" rx="9.5" class="motif-card" />
+              <g class="motif-band">
+                <rect x="14" y="18" width="10" height="4" rx="2" opacity="0.45" />
+                <rect x="30" y="18" width="10" height="4" rx="2" opacity="0.55" />
+                <rect x="46" y="18" width="10" height="4" rx="2" opacity="0.5" />
+                <rect x="62" y="18" width="10" height="4" rx="2" opacity="0.85" />
+                <rect x="78" y="18" width="10" height="4" rx="2" opacity="1" />
+                <rect x="94" y="18" width="10" height="4" rx="2" opacity="0.9" />
+              </g>
+              <g class="motif-bar">
+                <rect x="16" y="46" width="6" height="17" rx="2" opacity="0.38" />
+                <rect x="32" y="43" width="6" height="20" rx="2" opacity="0.5" />
+                <rect x="48" y="45" width="6" height="18" rx="2" opacity="0.46" />
+                <rect x="64" y="34" width="6" height="29" rx="2" opacity="0.82" />
+                <rect x="80" y="30" width="6" height="33" rx="2" opacity="1" />
+                <rect x="96" y="32" width="6" height="31" rx="2" opacity="0.9" />
+              </g>
+
+              <!-- Panel 2: Pathology / IF ROI frame & nuclei -->
+              <rect x="134.5" y="0.5" width="116" height="77" rx="9.5" class="motif-card" />
               <path
-                d="M4 10h12m-5-5 5 5-5 5"
-                stroke="currentColor"
+                d="M150 22V14h8M226 14h8v8M150 56v8h8M226 64h8v-8"
+                class="motif-bracket"
                 stroke-width="1.6"
                 stroke-linecap="round"
-                stroke-linejoin="round"
-              /></svg
-          ></a>
+              />
+              <g class="motif-nuclei">
+                <circle cx="168" cy="30" r="5.2" opacity="0.38" />
+                <circle cx="187" cy="25" r="4.5" opacity="0.9" />
+                <circle cx="206" cy="31" r="5.5" opacity="0.42" />
+                <circle cx="218" cy="45" r="4.2" opacity="0.85" />
+                <circle cx="198" cy="49" r="5.2" opacity="0.95" />
+                <circle cx="176" cy="48" r="4.8" opacity="0.4" />
+                <circle cx="163" cy="44" r="3.6" opacity="0.72" />
+              </g>
+
+              <!-- Panel 3: qPCR amplification sigmoid curves -->
+              <rect x="268.5" y="0.5" width="115" height="77" rx="9.5" class="motif-card" />
+              <path d="M282 18v44h88" class="motif-axis" stroke-width="1.2" stroke-linecap="round" />
+              <path d="M286 58c16 0 21-1 26-14s8-20 18-21h36" class="motif-curve" stroke-width="2.2" stroke-linecap="round" opacity="1" />
+              <path d="M286 58c24 0 30-1 35-14s8-20 17-21h28" class="motif-curve" stroke-width="2" stroke-linecap="round" opacity="0.55" />
+              <path d="M286 58c32 0 38-1 43-13s8-19 16-20h21" class="motif-curve" stroke-width="1.8" stroke-linecap="round" opacity="0.28" />
+            </svg>
+            <hr class="aside-rule" />
+            <p class="abstract-text">
+              <strong data-i18n="abstract.heading">摘要</strong>
+              <span data-i18n="abstract.p1">
+                WispLab 把四类日常湿实验定量统一到同一代码仓：导入原始膜图即可框定泳道与背景并输出相对强度
+              </span>
+              <a class="fig-ref" href="#fig-1" data-i18n="ref.fig1">图 1</a>
+              <span data-i18n="abstract.p2">
+                ；在浏览器或离线桌面端一站切换 WB、BlotLens 复核、病理染色/免疫荧光与 qPCR
+              </span>
+              <a class="fig-ref" href="#walkthrough" data-i18n="ref.fig2">图 2</a>
+              <span data-i18n="abstract.p3">
+                ；算法参数与质量体检实时透明
+              </span>
+              <a class="fig-ref" href="#demo-lab" data-i18n="ref.fig3">图 3</a>
+              <span data-i18n="abstract.p4">
+                ，并同步提供命令行与 MCP 接口供批处理和 AI 助手直接调用
+              </span>
+              <a class="fig-ref" href="#cli" data-i18n="ref.table1">表 1</a>
+              <span data-i18n="abstract.p5">。</span>
+            </p>
+            <dl class="keywords">
+              <dt data-i18n="abstract.keywords">关键词</dt>
+              <dd>
+                <span data-i18n="kw.1">本地优先</span>
+                <span data-i18n="kw.2">同核三端</span>
+                <span data-i18n="kw.3">可复核定量</span>
+                <span data-i18n="kw.4">CLI &amp; MCP</span>
+              </dd>
+            </dl>
+          </aside>
         </div>
-        <div
-          class="hero-flow"
-          aria-label="工作流程：导入数据、核对分析、导出结果"
-          data-i18n-aria-label="flow.label"
-        >
-          <div class="flow-topline">
-            <span class="flow-kicker" data-i18n="flow.kicker"
-              >所有分析，集中一处</span
-            ><span class="flow-dots" aria-hidden="true">···</span>
+
+        <figure class="hero-figure frame-figure" id="fig-1">
+          <div class="shot-frame">
+            <img
+              src="./img/wb.png"
+              data-img-zh="./img/wb.png"
+              data-img-en="./img/wb-en.png"
+              width="2720"
+              height="1760"
+              data-i18n-alt="fig1.alt"
+              alt="WispLab WB 工作台实景界面：左侧显示 6 条泳道的自动条带框与背景框，右侧展示扣背景后的相对强度条形图与导出按钮"
+            />
+            <button
+              type="button"
+              class="zoom-btn"
+              data-lightbox="0"
+              data-i18n-aria-label="zoom.open"
+              aria-label="放大查看图 1"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6" />
+                <path d="M13.2 13.2 17 17M9 6.5v5M6.5 9h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+              <span data-i18n="zoom.label">放大</span>
+            </button>
           </div>
-          <div class="flow-step">
-            <span class="step-number">01</span>
-            <div>
-              <strong data-i18n="flow.import">导入数据</strong
-              ><span data-i18n="flow.import.help">从图像或表格开始</span>
-            </div>
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M12 15V4m-4 4 4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </div>
-          <div class="flow-step">
-            <span class="step-number">02</span>
-            <div>
-              <strong data-i18n="flow.review">核对分析</strong
-              ><span data-i18n="flow.review.help">看清取样、参数与数值</span>
-            </div>
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M4 7h16M4 17h16M8 4v6m8 4v6"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-              />
-              <circle
-                cx="8"
-                cy="7"
-                r="2"
-                fill="#fafaff"
-                stroke="currentColor"
-                stroke-width="1.5"
-              />
-              <circle
-                cx="16"
-                cy="17"
-                r="2"
-                fill="#fafaff"
-                stroke="currentColor"
-                stroke-width="1.5"
-              />
-            </svg>
-          </div>
-          <div class="flow-step">
-            <span class="step-number">03</span>
-            <div>
-              <strong data-i18n="flow.export">导出结果</strong
-              ><span data-i18n="flow.export.help">带走图表，继续研究</span>
-            </div>
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M12 4v11m-4-4 4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </div>
-          <div class="flow-foot">
-            <span aria-hidden="true"></span
-            ><span data-i18n="flow.footer">轻量入口 · 清楚的分析过程</span>
-          </div>
-        </div>
+          <figcaption class="fig-cap">
+            <strong data-i18n="fig1.label">图 1</strong>
+            <span data-i18n="fig1.caption">
+              WispLab WB 工作台实景：导入 6 泳道条带图后自动定位条带框与局部背景框，同步给出相对强度、数值明细与结果图/CSV 导出。
+            </span>
+          </figcaption>
+        </figure>
       </section>
 
-      <section class="tools-section" id="tools" aria-labelledby="tools-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow" data-i18n="tools.eyebrow">分析工作台</p>
-            <h2 id="tools-title" data-i18n="tools.title">
-              为你的实验，选一张工作台
-            </h2>
-          </div>
-          <span class="section-note" data-i18n="tools.note"
-            >各有专长，使用一样简单。</span
-          >
+      <!-- SECTION 1: WORKBENCHES & WALKTHROUGH -->
+      <section class="band wrap" id="tools" aria-labelledby="sec1-title">
+        <div class="rail">
+          <span class="rail-num">§ 1</span>
+          <span class="rail-title" data-i18n="sec1.rail">工作台与演示</span>
         </div>
-        <div class="tool-grid">
-          <article class="tool-card wb-card">
-            <a
-              class="tool-main-link"
-              href="https://wb.wisplab.top/"
-              data-language-link
-              aria-labelledby="wb-title"
-              aria-describedby="wb-description"
-            >
-              <div class="tool-preview wb-preview" aria-hidden="true">
-                <span class="preview-label" data-i18n="wb.preview"
-                  >WESTERN BLOT</span
-                >
-                <div class="strip-illustration">
-                  <i></i><i></i><i></i><i></i><i></i><i></i>
+
+        <div class="band-body">
+          <header class="sec-head">
+            <h2 id="sec1-title" data-i18n="sec1.title">打开浏览器即可开始，四张工作台共用同一套内核</h2>
+            <p class="sec-sub" data-i18n="sec1.sub">
+              选择对应实验类型的在线工作台直接分析；所有计算均在本地完成，也可在桌面离线端无缝切换。
+            </p>
+          </header>
+
+          <!-- 2x2 Workbench Cards -->
+          <div class="wb-grid">
+            <article class="wb-card">
+              <a
+                class="wb-card-main"
+                href="https://wb.wisplab.top/"
+                data-language-link
+                aria-labelledby="wb-title"
+                aria-describedby="wb-desc"
+              >
+                <div class="wb-thumb">
+                  <img
+                    src="./img/wb.png"
+                    data-img-zh="./img/wb.png"
+                    data-img-en="./img/wb-en.png"
+                    width="2720"
+                    height="1760"
+                    loading="lazy"
+                    data-i18n-alt="wb.alt"
+                    alt="WB 条带分析工作台预览"
+                  />
                 </div>
-                <div class="strip-chart">
-                  <i></i><i></i><i></i><i></i><i></i><i></i>
-                </div>
-                <span class="preview-caption" data-i18n="preview.caption"
-                  >分析示意 · 非实验数据</span
-                >
-              </div>
-              <div class="tool-body">
-                <div class="tool-title-row">
-                  <span class="tool-icon" aria-hidden="true"
-                    ><svg viewBox="0 0 24 24" fill="none">
-                      <path
-                        d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M7 9h10M7 15h10"
-                        stroke="currentColor"
-                        stroke-width="1.6"
-                        stroke-linecap="round"
-                      /></svg
-                  ></span>
+                <div class="wb-content">
+                  <div class="wb-toprow">
+                    <span class="wb-idx">01</span>
+                    <span class="wb-tag" data-i18n="wb.tag">8/16-bit TIFF · PNG</span>
+                  </div>
                   <h3 id="wb-title" data-i18n="wb.title">WB 条带分析</h3>
-                  <span class="tool-index">01</span>
+                  <p id="wb-desc" data-i18n="wb.desc">
+                    从单排快速识别到多排内参归一化与出版级拼图。条带选区、Rolling-ball / 局部背景扣除与结果一目了然。
+                  </p>
+                  <span class="wb-cta">
+                    <span data-i18n="wb.open">进入 WB 工作台</span>
+                    <span aria-hidden="true">↗</span>
+                  </span>
                 </div>
-                <p id="wb-description" data-i18n="wb.description">
-                  从单排条带快速识别，到多排内参归一化。图像、取样与结果，清楚地放在一起。
-                </p>
-                <span class="tool-cta"
-                  ><span data-i18n="wb.open">进入 WB 工作台</span>
-                  <span aria-hidden="true">↗</span></span
+              </a>
+              <div class="wb-foot">
+                <span class="mono-host">wb.wisplab.top</span>
+                <a
+                  class="wb-sublink"
+                  href="https://wb.wisplab.top/?mode=single"
+                  data-language-link
                 >
+                  <span data-i18n="wb.single">单条带快速识别</span>
+                  <span aria-hidden="true">↗</span>
+                </a>
               </div>
-            </a>
-            <div class="tool-footer">
-              <span>wb.wisplab.top</span
-              ><span data-i18n="wb.category">图像分析</span>
-            </div>
-          </article>
+            </article>
 
-          <article class="tool-card wb-card">
-            <a class="tool-main-link" href="https://blotlens.top/" data-language-link data-blotlens-link
-               aria-labelledby="blotlens-title" aria-describedby="blotlens-description">
-              <div class="tool-body">
-                <h3 id="blotlens-title" data-i18n="blotlens.title">BlotLens 条带截图复核</h3>
-                <p id="blotlens-description" data-i18n="blotlens.description">核对截图中的条带与背景选区，比较相对强度并导出标注。</p>
-                <span class="tool-cta" data-i18n="blotlens.open">打开 BlotLens</span>
-              </div>
-            </a>
-            <div class="tool-footer"><span>blotlens.top</span></div>
-          </article>
-
-          <article class="tool-card pathology-card">
-            <a
-              class="tool-main-link"
-              href="https://pathology.wisplab.top/"
-              data-language-link
-              aria-labelledby="pathology-title"
-              aria-describedby="pathology-description"
-            >
-              <div class="tool-preview pathology-preview" aria-hidden="true">
-                <span class="preview-label" data-i18n="pathology.preview"
-                  >IHC · 染色 · IF</span
-                >
-                <svg
-                  class="tissue-illustration"
-                  viewBox="0 0 280 124"
-                  fill="none"
-                >
-                  <path
-                    d="M43 34c13-23 36-12 48-16 28-11 48-1 65 2 17 2 28-15 47-3 16 10 35 20 27 42-9 24 4 34-19 40-18 5-29 16-51 5-16-9-29 9-48 1-19-9-32-4-46-17C44 67 26 60 43 34Z"
-                    fill="#edeafa"
+            <article class="wb-card">
+              <a
+                class="wb-card-main"
+                href="https://blotlens.top/"
+                data-language-link
+                data-blotlens-link
+                aria-labelledby="blotlens-title"
+                aria-describedby="blotlens-desc"
+              >
+                <div class="wb-thumb">
+                  <img
+                    src="./img/blotlens.png"
+                    data-img-zh="./img/blotlens.png"
+                    data-img-en="./img/blotlens-en.png"
+                    width="2720"
+                    height="1720"
+                    loading="lazy"
+                    data-i18n-alt="blotlens.alt"
+                    alt="BlotLens 条带截图复核工作台预览"
                   />
-                  <g fill="#b8a9dc" stroke="#a394cf" stroke-width="1.5">
-                    <ellipse
-                      cx="67"
-                      cy="47"
-                      rx="12"
-                      ry="10"
-                      transform="rotate(-26 67 47)"
-                    />
-                    <ellipse
-                      cx="102"
-                      cy="37"
-                      rx="10"
-                      ry="14"
-                      transform="rotate(32 102 37)"
-                    />
-                    <ellipse
-                      cx="138"
-                      cy="47"
-                      rx="15"
-                      ry="11"
-                      transform="rotate(-22 138 47)"
-                    />
-                    <ellipse
-                      cx="182"
-                      cy="35"
-                      rx="11"
-                      ry="13"
-                      transform="rotate(-25 182 35)"
-                    />
-                    <ellipse
-                      cx="210"
-                      cy="58"
-                      rx="9"
-                      ry="12"
-                      transform="rotate(32 210 58)"
-                    />
-                    <ellipse
-                      cx="172"
-                      cy="78"
-                      rx="15"
-                      ry="11"
-                      transform="rotate(-20 172 78)"
-                    />
-                    <ellipse
-                      cx="122"
-                      cy="83"
-                      rx="12"
-                      ry="10"
-                      transform="rotate(28 122 83)"
-                    />
-                    <ellipse
-                      cx="83"
-                      cy="77"
-                      rx="11"
-                      ry="13"
-                      transform="rotate(-30 83 77)"
-                    />
-                  </g>
-                  <g fill="#8473b6">
-                    <ellipse cx="66" cy="47" rx="4" ry="3" />
-                    <ellipse cx="103" cy="37" rx="3" ry="5" />
-                    <ellipse cx="139" cy="46" rx="5" ry="3" />
-                    <ellipse cx="182" cy="35" rx="3" ry="4" />
-                    <ellipse cx="210" cy="58" rx="3" ry="4" />
-                    <ellipse cx="173" cy="78" rx="5" ry="3" />
-                    <ellipse cx="122" cy="83" rx="4" ry="3" />
-                    <ellipse cx="83" cy="77" rx="3" ry="4" />
-                  </g>
-                  <path
-                    d="M50 24h14M50 24v14m165-14h14v14M50 88v14h14m151 0h14V88"
-                    stroke="#9a8be0"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                <span class="preview-caption" data-i18n="preview.caption"
-                  >分析示意 · 非实验数据</span
-                >
-              </div>
-              <div class="tool-body">
-                <div class="tool-title-row">
-                  <span class="tool-icon" aria-hidden="true"
-                    ><svg viewBox="0 0 24 24" fill="none">
-                      <path
-                        d="m9 3 7 7-3 3-7-7 3-3Zm-3 9a6 6 0 0 0 6 9h7M4 21h17M14 17h6M17 11a6 6 0 0 1-5 10M7 4l2-2"
-                        stroke="currentColor"
-                        stroke-width="1.6"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      /></svg
-                  ></span>
-                  <h3 id="pathology-title" data-i18n="pathology.title">
-                    IHC、染色与 IF 分析
-                  </h3>
-                  <span class="tool-index">02</span>
                 </div>
-                <p id="pathology-description" data-i18n="pathology.description">
-                  支持 IHC 免疫组化、H&amp;E／Masson 染色和 IF
-                  双通道共定位。导入图像、圈选区域，查看定量结果。
-                </p>
-                <span class="tool-cta"
-                  ><span data-i18n="pathology.open">进入图像分析工作台</span>
-                  <span aria-hidden="true">↗</span></span
-                >
+                <div class="wb-content">
+                  <div class="wb-toprow">
+                    <span class="wb-idx">02</span>
+                    <span class="wb-tag" data-i18n="blotlens.tag">多蛋白截图 · ROI 复核</span>
+                  </div>
+                  <h3 id="blotlens-title" data-i18n="blotlens.title">BlotLens 条带截图复核</h3>
+                  <p id="blotlens-desc" data-i18n="blotlens.desc">
+                    快速核对多排条带截图中的目标蛋白、内参与背景选区，实时比较相对强度趋势并导出标注与明细表。
+                  </p>
+                  <span class="wb-cta">
+                    <span data-i18n="blotlens.open">打开 BlotLens</span>
+                    <span aria-hidden="true">↗</span>
+                  </span>
+                </div>
+              </a>
+              <div class="wb-foot">
+                <span class="mono-host">blotlens.top</span>
+                <span class="wb-cat" data-i18n="blotlens.cat">趋势复核与标注</span>
               </div>
-            </a>
-            <div class="tool-footer">
-              <span>pathology.wisplab.top</span
-              ><span data-i18n="pathology.category">多场景图像分析</span>
-            </div>
-          </article>
+            </article>
 
-          <article class="tool-card pcr-card">
-            <a
-              class="tool-main-link"
-              href="https://pcr.wisplab.top/"
-              data-language-link
-              aria-labelledby="pcr-title"
-              aria-describedby="pcr-description"
-            >
-              <div class="tool-preview pcr-preview" aria-hidden="true">
-                <span class="preview-label" data-i18n="pcr.preview"
-                  >PCR 分析</span
-                >
-                <svg class="pcr-illustration" viewBox="0 0 280 124" fill="none">
-                  <path d="M36 17v87h214" stroke="#d4d7e8" stroke-width="1.2" />
-                  <path
-                    d="M37 37h213M37 59h213M37 81h213"
-                    stroke="#e6e7f1"
-                    stroke-dasharray="3 4"
+            <article class="wb-card">
+              <a
+                class="wb-card-main"
+                href="https://pathology.wisplab.top/"
+                data-language-link
+                aria-labelledby="pathology-title"
+                aria-describedby="pathology-desc"
+              >
+                <div class="wb-thumb">
+                  <img
+                    src="./img/pathology.png"
+                    data-img-zh="./img/pathology.png"
+                    data-img-en="./img/pathology-en.png"
+                    width="2720"
+                    height="2040"
+                    loading="lazy"
+                    data-i18n-alt="pathology.alt"
+                    alt="病理染色与免疫荧光工作台预览"
                   />
-                  <path
-                    d="M46 96c43 0 55 0 70-3 15-3 19-16 24-36 5-21 10-30 27-32 15-2 42-2 74-2"
-                    stroke="#6b63d9"
-                    stroke-width="2.7"
-                    stroke-linecap="round"
-                  />
-                  <path
-                    d="M46 97c65 0 73 0 87-3 15-3 19-14 24-32 5-20 11-29 27-32 15-2 30-2 57-2"
-                    stroke="#a39ce9"
-                    stroke-width="2.7"
-                    stroke-linecap="round"
-                  />
-                  <path
-                    d="M46 98c90 0 97 0 109-4 13-5 16-15 21-29 6-19 12-26 27-28 10-1 19-1 38-1"
-                    stroke="#c9c4f4"
-                    stroke-width="2.7"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                <span class="preview-caption" data-i18n="preview.caption"
-                  >分析示意 · 非实验数据</span
-                >
+                </div>
+                <div class="wb-content">
+                  <div class="wb-toprow">
+                    <span class="wb-idx">03</span>
+                    <span class="wb-tag" data-i18n="pathology.tag">IHC · H&amp;E · Masson · IF</span>
+                  </div>
+                  <h3 id="pathology-title" data-i18n="pathology.title">IHC、染色与 IF 分析</h3>
+                  <p id="pathology-desc" data-i18n="pathology.desc">
+                    支持 H-DAB 阳性面积/核计数/H-score、H&amp;E 与 Masson 染色、IF 双通道共定位与 8/16 位原图荧光强度统计，导出图表与 PPTX。
+                  </p>
+                  <span class="wb-cta">
+                    <span data-i18n="pathology.open">进入图像分析工作台</span>
+                    <span aria-hidden="true">↗</span>
+                  </span>
+                </div>
+              </a>
+              <div class="wb-foot">
+                <span class="mono-host">pathology.wisplab.top</span>
+                <span class="wb-cat" data-i18n="pathology.cat">切片与荧光定量</span>
               </div>
-              <div class="tool-body">
-                <div class="tool-title-row">
-                  <span class="tool-icon" aria-hidden="true"
-                    ><svg viewBox="0 0 24 24" fill="none">
-                      <path
-                        d="M4 4v16h17M7 15l4-5 4 3 5-7"
-                        stroke="currentColor"
-                        stroke-width="1.6"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      />
-                      <path
-                        d="M16 6h4v4"
-                        stroke="currentColor"
-                        stroke-width="1.6"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      /></svg
-                  ></span>
+            </article>
+
+            <article class="wb-card">
+              <a
+                class="wb-card-main"
+                href="https://pcr.wisplab.top/"
+                data-language-link
+                aria-labelledby="pcr-title"
+                aria-describedby="pcr-desc"
+              >
+                <div class="wb-thumb">
+                  <img
+                    src="./img/pcr.png"
+                    data-img-zh="./img/pcr.png"
+                    data-img-en="./img/pcr-en.png"
+                    width="2720"
+                    height="2598"
+                    loading="lazy"
+                    data-i18n-alt="pcr.alt"
+                    alt="PCR 数据分析工作台预览"
+                  />
+                </div>
+                <div class="wb-content">
+                  <div class="wb-toprow">
+                    <span class="wb-idx">04</span>
+                    <span class="wb-tag" data-i18n="pcr.tag">QuantStudio · CFX · LC480</span>
+                  </div>
                   <h3 id="pcr-title" data-i18n="pcr.title">PCR 数据分析</h3>
-                  <span class="tool-index">03</span>
+                  <p id="pcr-desc" data-i18n="pcr.desc">
+                    直接读入下机表，自动识别列映射、复孔与 NTC，完成 ΔΔCt / Pfaffl 相对定量与统计，导出矢量 SVG、Excel 与 Prism 工程。
+                  </p>
+                  <span class="wb-cta">
+                    <span data-i18n="pcr.open">进入 PCR 工作台</span>
+                    <span aria-hidden="true">↗</span>
+                  </span>
                 </div>
-                <p id="pcr-description" data-i18n="pcr.description">
-                  导入 PCR
-                  数据表，整理样本与分组。从数据核对、相对表达到图表导出。
-                </p>
-                <span class="tool-cta"
-                  ><span data-i18n="pcr.open">进入 PCR 工作台</span>
-                  <span aria-hidden="true">↗</span></span
-                >
+              </a>
+              <div class="wb-foot">
+                <span class="mono-host">pcr.wisplab.top</span>
+                <span class="wb-cat" data-i18n="pcr.cat">相对定量与出图</span>
               </div>
-            </a>
-            <div class="tool-footer">
-              <span>pcr.wisplab.top</span
-              ><span data-i18n="pcr.category">表格分析</span>
+            </article>
+          </div>
+
+          <!-- Figure 2: 4-Module Interactive Walkthrough -->
+          <div class="subblock" id="walkthrough">
+            <div class="subblock-head">
+              <h3 data-i18n="walk.title">四类实验的真实运行画面</h3>
+              <p data-i18n="walk.sub">切换模块查看各工作台从数据导入到定量结果的完整界面，也可点击放大检查细节。</p>
             </div>
-          </article>
+
+            <div class="walkthrough" id="walkthrough-widget">
+              <div class="walk-tabs" role="tablist" data-i18n-aria-label="walk.tablist" aria-label="选择实验模块">
+                <button type="button" class="walk-tab" role="tab" aria-selected="true" data-walk="0">
+                  <span class="walk-letter">a</span>
+                  <span class="walk-tab-text">
+                    <strong data-i18n="walk.a.tab">WB 条带定量</strong>
+                    <small data-i18n="walk.a.meta">泳道识别 · 背景扣除 · 归一化</small>
+                  </span>
+                </button>
+                <button type="button" class="walk-tab" role="tab" aria-selected="false" data-walk="1">
+                  <span class="walk-letter">b</span>
+                  <span class="walk-tab-text">
+                    <strong data-i18n="walk.b.tab">BlotLens 复核</strong>
+                    <small data-i18n="walk.b.meta">多蛋白截图 · 趋势核对 · 标注</small>
+                  </span>
+                </button>
+                <button type="button" class="walk-tab" role="tab" aria-selected="false" data-walk="2">
+                  <span class="walk-letter">c</span>
+                  <span class="walk-tab-text">
+                    <strong data-i18n="walk.c.tab">病理染色与 IF</strong>
+                    <small data-i18n="walk.c.meta">H-DAB · H-score · 荧光强度</small>
+                  </span>
+                </button>
+                <button type="button" class="walk-tab" role="tab" aria-selected="false" data-walk="3">
+                  <span class="walk-letter">d</span>
+                  <span class="walk-tab-text">
+                    <strong data-i18n="walk.d.tab">qPCR 表达分析</strong>
+                    <small data-i18n="walk.d.meta">ΔΔCt / Pfaffl · 矢量图 · Prism</small>
+                  </span>
+                </button>
+              </div>
+
+              <div class="walk-stage" role="tabpanel" id="walk-panel">
+                <div class="walk-stage-head">
+                  <div>
+                    <h4 id="walk-heading" data-i18n="walk.a.heading">a. 从原图到条带相对强度</h4>
+                    <p id="walk-desc" data-i18n="walk.a.desc">
+                      拖入单排或多排膜图，自动识别每条泳道与上方背景选区；拖动即可微调框位，实时更新净信号与比值，一键导出结果图和 CSV。
+                    </p>
+                  </div>
+                  <div class="walk-nav">
+                    <button type="button" class="btn-mini" id="walk-prev" data-i18n="walk.prev">← 上一个</button>
+                    <button type="button" class="btn-mini" id="walk-next" data-i18n="walk.next">下一个 →</button>
+                  </div>
+                </div>
+
+                <div class="walk-cli-pill">
+                  <span class="cli-tag">CLI</span>
+                  <code id="walk-cmd">wisplab wb blot.tif --strip "140,85,160,350" --lanes 6 --bg rolling:50 --control 1</code>
+                </div>
+
+                <figure class="frame-figure walk-figure">
+                  <div class="shot-frame">
+                    <img id="walk-img" src="./img/wb.png" alt="WB 条带定量工作台" />
+                    <button
+                      type="button"
+                      class="zoom-btn"
+                      id="walk-zoom"
+                      data-lightbox="0"
+                      data-i18n-aria-label="zoom.open"
+                      aria-label="放大查看"
+                    >
+                      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                        <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6" />
+                        <path d="M13.2 13.2 17 17M9 6.5v5M6.5 9h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                      </svg>
+                      <span data-i18n="zoom.label">放大</span>
+                    </button>
+                  </div>
+                  <figcaption class="fig-cap">
+                    <strong id="walk-fig-label">图 2a</strong>
+                    <span id="walk-fig-cap" data-i18n="walk.a.cap">
+                      WB 单排定量视图：6 条泳道自动定位并按泳道 1 归一化，支持进一步转入多排内参项目。
+                    </span>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+          </div>
+
+          <!-- Figure 3: Interactive Parameter Lab -->
+          <div class="subblock" id="demo-lab">
+            <div class="demo-split">
+              <div class="demo-intro">
+                <p class="kicker" data-i18n="demo.kicker">图 3 · 参数切换体验</p>
+                <h3 data-i18n="demo.title">调一下关键参数，直接看结果和体检提示怎么变</h3>
+                <p data-i18n="demo.desc">
+                  同样的实验图像，背景扣除或阈值标定方式不同，最终数字可能相差悬殊。WispLab 把关键方法选项与质量体检摆在明面上，点击右侧选项就能直观感受差异。
+                </p>
+                <div class="demo-scene-tabs" role="tablist" data-i18n-aria-label="demo.scenelist" aria-label="选择体验场景">
+                  <button type="button" class="pill-tab" role="tab" aria-selected="true" data-demo-scene="wb" data-i18n="demo.tab.wb">
+                    WB 背景扣除
+                  </button>
+                  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-demo-scene="ihc" data-i18n="demo.tab.ihc">
+                    IHC 阈值标定
+                  </button>
+                </div>
+              </div>
+
+              <div class="demo-card" id="demo-card">
+                <div class="demo-card-top">
+                  <div>
+                    <span class="demo-badge" id="demo-badge">WB · 6 泳道膜图</span>
+                    <h4 id="demo-card-title" data-i18n="demo.wb.cardTitle">背景扣除策略对相对比值的影响</h4>
+                  </div>
+                  <div class="demo-mode-group" role="group" id="demo-mode-group">
+                    <button type="button" class="mode-btn" data-demo-mode="0" aria-pressed="true" id="demo-opt-0">
+                      Rolling-ball (r=50)
+                    </button>
+                    <button type="button" class="mode-btn" data-demo-mode="1" aria-pressed="false" id="demo-opt-1">
+                      局部背景框
+                    </button>
+                  </div>
+                </div>
+
+                <div class="demo-visual" id="demo-visual" aria-live="polite"></div>
+
+                <div class="demo-status" id="demo-status" role="status" aria-live="polite"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <aside class="quick-entry" aria-labelledby="quick-title">
-        <span class="quick-icon" aria-hidden="true"
-          ><svg viewBox="0 0 24 24" fill="none">
-            <path
-              d="m13 3-9 11h7l-1 7 10-12h-8l1-6Z"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            /></svg
-        ></span>
-        <div class="quick-copy">
-          <h2 id="quick-title" data-i18n="quick.title">
-            只想看一排条带的结果？
-          </h2>
-          <p data-i18n="quick.description">
-            导入裁好的 8/16-bit TIFF 或 8-bit PNG / JPG，自动取样、扣背景，再核对结果。
-          </p>
+      <!-- SECTION 2: DESIGN PRINCIPLES -->
+      <section class="band wrap" id="ideas" aria-labelledby="sec2-title">
+        <div class="rail">
+          <span class="rail-num">§ 2</span>
+          <span class="rail-title" data-i18n="sec2.rail">为什么这样设计</span>
         </div>
-        <a href="https://wb.wisplab.top/?mode=single" data-language-link
-          ><span data-i18n="quick.open">打开单条带识别</span>
-          <span aria-hidden="true">→</span></a
-        >
-      </aside>
 
-      <section class="about-section" id="about" aria-labelledby="about-title">
-        <div class="about-intro">
-          <p class="eyebrow" data-i18n="about.eyebrow">少些操作，多些专注</p>
-          <h2 id="about-title">
-            <span data-i18n="about.title.first">工具更轻，</span><br /><span
-              data-i18n="about.title.second"
-              >分析更专注。</span
-            >
-          </h2>
+        <div class="band-body">
+          <header class="sec-head">
+            <h2 id="sec2-title" data-i18n="sec2.title">让每一步定量都经得起回头检查</h2>
+            <p class="sec-sub" data-i18n="sec2.sub">
+              六个一以贯之的设计决定，以及它们在代码与界面里的具体落点。
+            </p>
+          </header>
+
+          <ol class="principles">
+            <li class="rule-row">
+              <span class="rule-num">01</span>
+              <div class="rule-main">
+                <h3 data-i18n="p1.title">原始图像与表格留在你的电脑上</h3>
+                <p data-i18n="p1.body">
+                  高分辨率 16-bit TIFF 膜图、病理切片和完整孔板数据动辄几十兆。把计算放进浏览器和本地桌面端，既免去了上传等待，也让未发表数据天然停留在你的工作区里。
+                </p>
+              </div>
+              <div class="rule-where">
+                <span class="where-label" data-i18n="where.label">在产品里</span>
+                <p data-i18n="p1.where">浏览器客户端引擎 + Electron 离线桌面端 + 本地项目包导出/恢复</p>
+              </div>
+            </li>
+
+            <li class="rule-row">
+              <span class="rule-num">02</span>
+              <div class="rule-main">
+                <h3 data-i18n="p2.title">网页、桌面端与 CLI 共用同一套引擎</h3>
+                <p data-i18n="p2.body">
+                  平时在网页里拖图调框，写论文或批处理几十张切片时切到命令行——背后的 WB、病理、IF 与 qPCR 计算代码完全同源，避免不同工具之间对不上数。
+                </p>
+              </div>
+              <div class="rule-where">
+                <span class="where-label" data-i18n="where.label">在产品里</span>
+                <p data-i18n="p2.where">单仓统一维护 <code>apps/wb</code>、<code>pathology</code>、<code>pcr</code>、<code>blotlens</code> 与 <code>cli.mjs</code></p>
+              </div>
+            </li>
+
+            <li class="rule-row">
+              <span class="rule-num">03</span>
+              <div class="rule-main">
+                <h3 data-i18n="p3.title">选区、背景、阈值和体检提示全部摊开</h3>
+                <p data-i18n="p3.body">
+                  自动识别只是起点。每张图都保留可拖动的条带/ROI 框与通道复核图；遇到条带过曝、NTC 提前扩增或直方图缺少双峰，系统直接把具体原因和建议摊在结果旁边。
+                </p>
+              </div>
+              <div class="rule-where">
+                <span class="where-label" data-i18n="where.label">在产品里</span>
+                <p data-i18n="p3.where">结构化 <code>warnings</code>、一键体检评分与本地 PNG / HTML 复核图</p>
+              </div>
+            </li>
+
+            <li class="rule-row">
+              <span class="rule-num">04</span>
+              <div class="rule-main">
+                <h3 data-i18n="p4.title">指标和统计跟着实验设计走</h3>
+                <p data-i18n="p4.body">
+                  技术复孔和独立生物样本分开计数；qPCR 支持单/多内参、Livak ΔΔCt、Pfaffl 效率校正与显式配对/非配对分组；IHC 区分阳性面积、核标注指数与 H-score，IF 分别报告 M1 与 M2。
+                </p>
+              </div>
+              <div class="rule-where">
+                <span class="where-label" data-i18n="where.label">在产品里</span>
+                <p data-i18n="p4.where"><code>docs/qpcr-design.md</code>、<code>docs/qpcr-groups.md</code> 与 <code>docs/qpcr-qc.md</code></p>
+              </div>
+            </li>
+
+            <li class="rule-row">
+              <span class="rule-num">05</span>
+              <div class="rule-main">
+                <h3 data-i18n="p5.title">算完就能直接拿去做图和投稿</h3>
+                <p data-i18n="p5.body">
+                  省去把数字一遍遍复制进多个绘图软件的麻烦：WB、荧光强度与 qPCR 支持导出高清 SVG/PNG、多表 Excel、可编辑 PPTX 幻灯片和 GraphPad Prism 工程文件（<code>.pzfx</code>）。
+                </p>
+              </div>
+              <div class="rule-where">
+                <span class="where-label" data-i18n="where.label">在产品里</span>
+                <p data-i18n="p5.where">工作台内置 SVG / PNG / Excel / PPTX / <code>.pzfx</code> 与 Methods 文案复制</p>
+              </div>
+            </li>
+
+            <li class="rule-row">
+              <span class="rule-num">06</span>
+              <div class="rule-main">
+                <h3 data-i18n="p6.title">把操作交给 AI 助手，把算术留给确定性引擎</h3>
+                <p data-i18n="p6.body">
+                  让多模态模型直接看膜图估灰度容易漂移。通过内置 MCP 服务和 5 个 AI 技能，你只需用自然语言给出图/表、内参和对照组，助手会自动调用本地 WispLab 引擎算准数字并整理结论。
+                </p>
+              </div>
+              <div class="rule-where">
+                <span class="where-label" data-i18n="where.label">在产品里</span>
+                <p data-i18n="p6.where"><code>mcp-server.mjs</code>（6 工具 + <code>allowPaths</code>）与 <code>skills/</code>（5 个技能）</p>
+              </div>
+            </li>
+          </ol>
+
+          <!-- Figure 4: Interactive Provenance / Output Traceability Demo -->
+          <div class="subblock" id="fig-4">
+            <div class="trace-grid">
+              <div class="trace-left">
+                <p class="kicker" data-i18n="trace.kicker">图 4 · 结果与依据对照</p>
+                <h3 data-i18n="trace.title">点一下结果里的标签，就能看到背后的算法与依据</h3>
+                <p class="trace-summary" data-i18n="trace.summary">
+                  WispLab 导出的每份报告都带参数快照与提示代码。点击下方任意条目，右侧立即定位对应的解释与处理方式：
+                </p>
+                <div class="trace-chips" role="group" data-i18n-aria-label="trace.group" aria-label="选择结果条目">
+                  <button type="button" class="cite-pill" data-trace="0" aria-pressed="true">
+                    <span class="pill-code">WB</span>
+                    <span data-i18n="trace.chip0">rolling:50 · ratio 1.87×</span>
+                  </button>
+                  <button type="button" class="cite-pill" data-trace="1" aria-pressed="false">
+                    <span class="pill-code">QC</span>
+                    <span data-i18n="trace.chip1">CLIPPED_PIXELS</span>
+                  </button>
+                  <button type="button" class="cite-pill" data-trace="2" aria-pressed="false">
+                    <span class="pill-code">IHC</span>
+                    <span data-i18n="trace.chip2">H-score 85 · 阴性对照标定</span>
+                  </button>
+                  <button type="button" class="cite-pill" data-trace="3" aria-pressed="false">
+                    <span class="pill-code">qPCR</span>
+                    <span data-i18n="trace.chip3">Pfaffl 效率校正 · 95% CI</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="trace-doc" aria-live="polite">
+                <div class="trace-doc-head">
+                  <span data-i18n="trace.docTitle">《分析追溯与质量说明》</span>
+                  <span class="mono-dim" id="trace-doc-ref">provenance.json</span>
+                </div>
+                <div class="trace-doc-body" id="trace-doc-body">
+                  <p data-trace-para="0" class="is-marked">
+                    <strong data-i18n="trace.p0.head">WB 背景扣除与归一化：</strong>
+                    <span data-i18n="trace.p0.text">
+                      启用 <code>--bg rolling:50</code> 后在原图灰度上执行滚动球背景扣除，计算每条泳道的净信号总量 <code>net</code>，再除以对照泳道得到相对比值 <code>ratio</code>，并将坐标与参数写入追溯记录。
+                    </span>
+                  </p>
+                  <p data-trace-para="1">
+                    <strong data-i18n="trace.p1.head">饱和像素提示（CLIPPED_PIXELS）：</strong>
+                    <span data-i18n="trace.p1.text">
+                      当条带选区内检测到触顶的饱和像素时自动标出该警告，提示当前曝光可能低估强条带真实信号，建议改用更短曝光的原始图像重新定量。
+                    </span>
+                  </p>
+                  <p data-trace-para="2">
+                    <strong data-i18n="trace.p2.head">H-DAB 颜色反卷积与对照片标定：</strong>
+                    <span data-i18n="trace.p2.text">
+                      在 DAB 光密度通道上统计阳性面积、阳性核比例与 0–300 H-score；导入未染色/阴性对照片后按 0.1% 假阳率标定阈值，适合弱表达或带胞质背景的切片。
+                    </span>
+                  </p>
+                  <p data-trace-para="3">
+                    <strong data-i18n="trace.p3.head">qPCR 效率校正与分组区间：</strong>
+                    <span data-i18n="trace.p3.text">
+                      支持逐基因输入扩增效率（如 <code>--eff "LDHA=92;GAPDH=99"</code>）自动切换 Pfaffl 算法，同时排除 NTC 异常孔并输出分组效应的 95% 置信区间与 Holm 校正 p 值。
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Concise Practical Scope -->
+          <div class="scope-box">
+            <h3 data-i18n="scope.title">使用前值得知道的四件事</h3>
+            <ul>
+              <li data-i18n="scope.1">WB 定量优先使用 8/16-bit 无符号 TIFF 或 PNG 原图，保留完整线性灰度信息。</li>
+              <li data-i18n="scope.2">IHC 染色与 IF 共定位对单边超过 4096 像素的大图会自动等比缩放；如需输出每 mm² 细胞密度，填入像素标尺（μm/px）即可。</li>
+              <li data-i18n="scope.3">离线桌面客户端目前提供 macOS（Apple Silicon / Intel）与 Windows（x64）安装包；Linux 用户可直接运行 Web 版或 CLI。</li>
+              <li data-i18n="scope.4">命令行与 MCP 服务运行在 Node.js ≥ 22.12 上，所有依赖由单仓锁文件固定，可用 <code>wisplab doctor --strict</code> 一键核对环境。</li>
+            </ul>
+          </div>
         </div>
-        <div class="principle">
-          <span class="principle-number" data-i18n="about.local.kicker"
-            >01 / 本机计算</span
-          >
-          <h3 data-i18n="about.local.title">数据就在你的工作区</h3>
-          <p>
-            <span data-i18n="about.local.description"
-              >默认的图像与表格分析在浏览器内完成。可选 AI
-              服务按所选工具的设置和提示发送数据，使用前请核对。</span
-            >
-          </p>
+      </section>
+
+      <!-- SECTION 3: CLI, MCP & SKILLS -->
+      <section class="band wrap" id="cli" aria-labelledby="sec3-title">
+        <div class="rail">
+          <span class="rail-num">§ 3</span>
+          <span class="rail-title" data-i18n="sec3.rail">CLI 与 MCP</span>
         </div>
-        <div class="principle">
-          <span class="principle-number" data-i18n="about.review.kicker"
-            >02 / 结果可核对</span
-          >
-          <h3 data-i18n="about.review.title">看得到过程，也带得走结果</h3>
-          <p>
-            <span data-i18n="about.review.description"
-              >自动识别与取样是分析的起点。核对区域、参数和实验对应关系，再导出所需图表与数据。</span
-            >
-          </p>
+
+        <div class="band-body">
+          <header class="sec-head">
+            <h2 id="sec3-title" data-i18n="sec3.title">窗口之外：wisplab 命令行、MCP 与 AI 技能</h2>
+            <p class="sec-sub" data-i18n="sec3.sub">
+              需要批量跑整批膜图、把定量接进研究脚本，或让 AI 助手直接调用本地引擎时，一条命令即可接入。
+            </p>
+          </header>
+
+          <div class="code-grid">
+            <div class="code-card">
+              <div class="code-head">
+                <span class="code-title">$ wisplab CLI</span>
+                <button type="button" class="copy-btn" data-copy-target="code-cli" data-i18n="copy.btn">复制</button>
+              </div>
+              <pre><code id="code-cli"># WB：6 泳道，Rolling-ball 扣背景，以泳道 1 为对照
+wisplab wb blot.tif --strip "140,85,160,350" --lanes 6 --bg rolling:50 --control 1
+
+# qPCR：先预览列映射，再做效率校正相对定量
+wisplab pcr-preview plate.csv
+wisplab pcr plate.csv --ref GAPDH --control C1,C2 --eff "LDHA=92;GAPDH=99"
+
+# IHC / IF：导出核计数、荧光强度与本地复核图
+wisplab ihc section.tif --profile h_dab --nuclei --review-dir ./reviews
+wisplab if duplex.png --channels R,G --review-dir ./reviews
+wisplab if-intensity raw-if.tif --bg-roi "10,10,80,80"</code></pre>
+            </div>
+
+            <div class="code-card">
+              <div class="code-head">
+                <span class="code-title">MCP · mcpServers</span>
+                <button type="button" class="copy-btn" data-copy-target="code-mcp" data-i18n="copy.btn">复制</button>
+              </div>
+              <pre><code id="code-mcp">{
+  "mcpServers": {
+    "wisplab": {
+      "command": "node",
+      "args": [
+        "/path/to/wisplab-cli/mcp-server.mjs",
+        "--config",
+        "/path/to/wisplab.config.json"
+      ]
+    }
+  }
+}</code></pre>
+              <p class="code-note" data-i18n="mcp.note">
+                使用 stdio 传输，提供 6 个定量与预览工具并通过 <code>allowPaths</code> 限定读写目录；仓库 <code>skills/</code> 同时附带 5 个可直接安装的 AI 技能。
+              </p>
+            </div>
+          </div>
+
+          <!-- Table 1: Filterable CLI / MCP / Skills Reference -->
+          <div class="table-block" id="table-1">
+            <div class="table-toolbar">
+              <div class="filter-pills" role="group" data-i18n-aria-label="table.filterLabel" aria-label="按类型筛选工具">
+                <button type="button" class="filter-pill" data-tool-filter="all" aria-pressed="true" data-i18n="filter.all">
+                  全部 (21)
+                </button>
+                <button type="button" class="filter-pill" data-tool-filter="cli" aria-pressed="false" data-i18n="filter.cli">
+                  CLI 命令 (10)
+                </button>
+                <button type="button" class="filter-pill" data-tool-filter="mcp" aria-pressed="false" data-i18n="filter.mcp">
+                  MCP 工具 (6)
+                </button>
+                <button type="button" class="filter-pill" data-tool-filter="skill" aria-pressed="false" data-i18n="filter.skill">
+                  AI 技能 (5)
+                </button>
+              </div>
+              <a
+                class="doc-link"
+                href="https://github.com/Gaoyuan-0423/wisplab-cli/blob/main/GETTING-STARTED.md"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span data-i18n="table.guide">查看完整上手指南</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+
+            <div class="table-wrap">
+              <table class="tool-table">
+                <caption data-i18n="table.caption">表 1　WispLab CLI 命令、MCP 工具与 AI 技能一览</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-i18n="table.col.name">名称</th>
+                    <th scope="col" data-i18n="table.col.kind">类型</th>
+                    <th scope="col" data-i18n="table.col.desc">核心能力</th>
+                  </tr>
+                </thead>
+                <tbody id="tool-tbody">
+                  <tr data-kind="cli">
+                    <td><code>wisplab wb</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.wb">PNG/TIFF 泳道识别、条带框指定、局部或 rolling-ball 背景扣除与相对对照比值</td>
+                  </tr>
+                  <tr data-kind="cli">
+                    <td><code>wisplab ihc</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.ihc">H-DAB、H&amp;E、Masson 整图与 ROI 定量；阳性面积、核计数、H-score、标尺密度与阴性对照片标定</td>
+                  </tr>
+                  <tr data-kind="cli">
+                    <td><code>wisplab if</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.if">双通道（默认 R/G，支持自定义 RGB 通道）Pearson、阈值后 Pearson、Manders M1/M2 与叠加复核图</td>
+                  </tr>
+                  <tr data-kind="cli">
+                    <td><code>wisplab if-intensity</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.ifint">8/16 位原图 MFI、积分荧光、背景扣除、按核归一化与独立样本统计</td>
+                  </tr>
+                  <tr data-kind="cli">
+                    <td><code>wisplab pcr</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.pcr">单/多内参归一化、ΔΔCt 与 Pfaffl 效率校正、NTC 质控、显式配对/非配对分组与 95% 区间</td>
+                  </tr>
+                  <tr data-kind="cli">
+                    <td><code>wisplab pcr-preview</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.pcrpre">只解析工作表、表头行、列映射与格式提示，便于批量分析前快速预检</td>
+                  </tr>
+                  <tr data-kind="cli">
+                    <td><code>wisplab blotlens</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.blotlens">一键启动本机 BlotLens 截图复核工作台，编辑 ROI 并导出标注与趋势表</td>
+                  </tr>
+                  <tr data-kind="cli">
+                    <td><code>wisplab ihc-validate</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.ihcval">按图像哈希离线对照已有 IHC 分析 JSON 与参考值，核对核数、H-score 与阳性面积</td>
+                  </tr>
+                  <tr data-kind="cli">
+                    <td><code>wisplab ihc-annotation-pack</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.ihcann">生成原图人工核标注包与可恢复草稿，配合 <code>ihc-nuclei-validate</code> 做核中心一对一匹配</td>
+                  </tr>
+                  <tr data-kind="cli">
+                    <td><code>wisplab doctor</code></td>
+                    <td><span class="kind-badge kind-cli">CLI</span></td>
+                    <td data-i18n="t.doctor">检查各引擎依赖就绪状态与锁定修订，支持 <code>--strict</code> 导出环境记录</td>
+                  </tr>
+
+                  <tr data-kind="mcp">
+                    <td><code>wb_quantify</code></td>
+                    <td><span class="kind-badge kind-mcp">MCP</span></td>
+                    <td data-i18n="t.mwb">供 AI 客户端调用本地 WB 定量引擎，返回净信号、比值与质量警告</td>
+                  </tr>
+                  <tr data-kind="mcp">
+                    <td><code>ihc_quantify</code></td>
+                    <td><span class="kind-badge kind-mcp">MCP</span></td>
+                    <td data-i18n="t.mihc">调用病理染色引擎计算阳性面积、核计数、H-score 并可选输出本地复核图</td>
+                  </tr>
+                  <tr data-kind="mcp">
+                    <td><code>if_colocalize</code></td>
+                    <td><span class="kind-badge kind-mcp">MCP</span></td>
+                    <td data-i18n="t.mifcol">计算双通道免疫荧光共定位指标（Pearson、Manders M1/M2）</td>
+                  </tr>
+                  <tr data-kind="mcp">
+                    <td><code>if_quantify</code></td>
+                    <td><span class="kind-badge kind-mcp">MCP</span></td>
+                    <td data-i18n="t.mifq">调用 8/16 位原图荧光强度定量引擎，输出 MFI、积分荧光与分组统计</td>
+                  </tr>
+                  <tr data-kind="mcp">
+                    <td><code>pcr_preview</code></td>
+                    <td><span class="kind-badge kind-mcp">MCP</span></td>
+                    <td data-i18n="t.mpcrpre">预览 qPCR 下机表结构、样本与基因名，辅助确认内参与对照设置</td>
+                  </tr>
+                  <tr data-kind="mcp">
+                    <td><code>pcr_analyze</code></td>
+                    <td><span class="kind-badge kind-mcp">MCP</span></td>
+                    <td data-i18n="t.mpcr">执行完整 qPCR 相对表达分析与分组统计，返回结构化结果与质控摘要</td>
+                  </tr>
+
+                  <tr data-kind="skill">
+                    <td><code>wisplab-wb-quantification</code></td>
+                    <td><span class="kind-badge kind-skill">Skill</span></td>
+                    <td data-i18n="t.swb">看图定位条带范围、自动构造 <code>wisplab wb</code> 命令并整理泳道比值表</td>
+                  </tr>
+                  <tr data-kind="skill">
+                    <td><code>wisplab-ihc-quantification</code></td>
+                    <td><span class="kind-badge kind-skill">Skill</span></td>
+                    <td data-i18n="t.sihc">识别 IHC / H&amp;E / Masson 预设与阴性对照片，输出指标与体检建议</td>
+                  </tr>
+                  <tr data-kind="skill">
+                    <td><code>wisplab-if-colocalization</code></td>
+                    <td><span class="kind-badge kind-skill">Skill</span></td>
+                    <td data-i18n="t.sifcol">核对荧光通道映射并解读 Pearson 与 Manders M1/M2 共定位特征</td>
+                  </tr>
+                  <tr data-kind="skill">
+                    <td><code>wisplab-if-intensity</code></td>
+                    <td><span class="kind-badge kind-skill">Skill</span></td>
+                    <td data-i18n="t.sifint">引导 8/16 位原图荧光强度定量、按核归一化与多样本统计出图</td>
+                  </tr>
+                  <tr data-kind="skill">
+                    <td><code>wisplab-qpcr-analysis</code></td>
+                    <td><span class="kind-badge kind-skill">Skill</span></td>
+                    <td data-i18n="t.spcr">确认内参、对照组与扩增效率后执行 <code>wisplab pcr</code> 并翻译生物学结论</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: FAQ -->
+      <section class="band wrap" id="faq" aria-labelledby="sec4-title">
+        <div class="rail">
+          <span class="rail-num">§ 4</span>
+          <span class="rail-title" data-i18n="sec4.rail">常见问题</span>
+        </div>
+
+        <div class="band-body">
+          <header class="sec-head sec-head-row">
+            <div>
+              <h2 id="sec4-title" data-i18n="sec4.title">常见问题</h2>
+              <p class="sec-sub" data-i18n="sec4.sub">围绕工作台选择、图像格式、统计口径与 CLI 接入的直接回答。</p>
+            </div>
+            <button type="button" class="btn-mini" id="faq-toggle-all" data-i18n="faq.expandAll">全部展开</button>
+          </header>
+
+          <div class="faq-list">
+            <article class="faq-item" id="faq-1">
+              <div class="faq-q-row">
+                <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-a-1">
+                  <span class="faq-qnum">Q1</span>
+                  <span class="faq-qtext" data-i18n="faq.q1">在线网页、统一桌面客户端和 wisplab CLI 怎么选？数据互通吗？</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <button type="button" class="anchor-copy" data-anchor="faq-1" data-i18n-aria-label="faq.copyLink" aria-label="复制本节链接">#</button>
+              </div>
+              <div class="faq-panel" id="faq-a-1" hidden>
+                <p data-i18n="faq.a1">
+                  平时快速看图或临时换电脑，直接打开在线工作台最省事；常驻实验室电脑、完全离线使用或处理大体积 TIFF 推荐下载桌面客户端；需要批量跑目录、写复现脚本或接入 AI 助手，用 wisplab CLI / MCP。网页版和桌面端都支持导出完整的本地项目文件，在两台设备或两端之间直接导入就能接续分析。
+                </p>
+              </div>
+            </article>
+
+            <article class="faq-item" id="faq-2">
+              <div class="faq-q-row">
+                <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-a-2">
+                  <span class="faq-qnum">Q2</span>
+                  <span class="faq-qtext" data-i18n="faq.q2">为什么不直接把膜图或切片图发给大模型估数字？</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <button type="button" class="anchor-copy" data-anchor="faq-2" data-i18n-aria-label="faq.copyLink" aria-label="复制本节链接">#</button>
+              </div>
+              <div class="faq-panel" id="faq-a-2" hidden>
+                <p data-i18n="faq.a2">
+                  大语言模型擅长理解你的实验意图、组织流程和解读警告，但直接从图像像素读灰度积分或算 ΔΔCt 容易不稳定。WispLab 把“沟通”交给 AI（通过 MCP 和 5 个技能），把“像素测量与统计计算”交给本地确定性引擎——既省去记参数的麻烦，又保证同一份输入每次算出完全一致的数字。
+                </p>
+              </div>
+            </article>
+
+            <article class="faq-item" id="faq-3">
+              <div class="faq-q-row">
+                <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-a-3">
+                  <span class="faq-qnum">Q3</span>
+                  <span class="faq-qtext" data-i18n="faq.q3">WB 定量为什么更推荐 8/16-bit TIFF 或 PNG，而不是 JPG？</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <button type="button" class="anchor-copy" data-anchor="faq-3" data-i18n-aria-label="faq.copyLink" aria-label="复制本节链接">#</button>
+              </div>
+              <div class="faq-panel" id="faq-a-3" hidden>
+                <p data-i18n="faq.a3">
+                  JPG 的有损压缩会改变弱条带与背景边界的像素灰度，且只支持 8 位深度。成像仪导出的原始 16-bit TIFF 或无损 PNG 能完整保留动态范围，让 Rolling-ball 背景扣除与强弱条带比值更准确。如果手头只有截图想快速核对趋势，可以直接用 BlotLens 工作台。
+                </p>
+              </div>
+            </article>
+
+            <article class="faq-item" id="faq-4">
+              <div class="faq-q-row">
+                <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-a-4">
+                  <span class="faq-qnum">Q4</span>
+                  <span class="faq-qtext" data-i18n="faq.q4">IHC 什么情况下适合导入阴性对照片标定阈值？</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <button type="button" class="anchor-copy" data-anchor="faq-4" data-i18n-aria-label="faq.copyLink" aria-label="复制本节链接">#</button>
+              </div>
+              <div class="faq-panel" id="faq-a-4" hidden>
+                <p data-i18n="faq.a4">
+                  当切片阳性信号较弱、弥漫背景偏重，或者需要跨批次统一阳性判定标准时，导入一张同批次未染色或阴性对照片，WispLab 会按 0.1% 假阳率自动标定统一阈值，避免单张图自动 Otsu 把背景误计为阳性。
+                </p>
+              </div>
+            </article>
+
+            <article class="faq-item" id="faq-5">
+              <div class="faq-q-row">
+                <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-a-5">
+                  <span class="faq-qnum">Q5</span>
+                  <span class="faq-qtext" data-i18n="faq.q5">在线工作台会把我的原始图像或数据表传到服务器吗？</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <button type="button" class="anchor-copy" data-anchor="faq-5" data-i18n-aria-label="faq.copyLink" aria-label="复制本节链接">#</button>
+              </div>
+              <div class="faq-panel" id="faq-a-5" hidden>
+                <p data-i18n="faq.a5">
+                  不会。WB、病理染色、IF 和 qPCR 的解析、定量计算与绘图全部在你的浏览器内存和本地存储中完成，无需注册账号，页面也不包含任何第三方统计脚本。
+                </p>
+              </div>
+            </article>
+
+            <article class="faq-item" id="faq-6">
+              <div class="faq-q-row">
+                <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-a-6">
+                  <span class="faq-qnum">Q6</span>
+                  <span class="faq-qtext" data-i18n="faq.q6">定量结果能直接导出到 Prism、Excel 或 PPT 里继续排版吗？</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <button type="button" class="anchor-copy" data-anchor="faq-6" data-i18n-aria-label="faq.copyLink" aria-label="复制本节链接">#</button>
+              </div>
+              <div class="faq-panel" id="faq-a-6" hidden>
+                <p data-i18n="faq.a6">
+                  可以。qPCR 工作台直接导出 GraphPad Prism 工程（.pzfx）、矢量 SVG、高清 PNG 和含 ΔΔCt 明细的多表 Excel；WB 与荧光强度工作台支持导出结果图、CSV/Excel 以及可编辑 PPTX 幻灯片，病理工作台同时提供一键复制 Methods 文案。
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 5: DOWNLOAD & INSTALL -->
+      <section class="band wrap" id="download" aria-labelledby="sec5-title">
+        <div class="rail">
+          <span class="rail-num">§ 5</span>
+          <span class="rail-title" data-i18n="sec5.rail">获取与使用</span>
+        </div>
+
+        <div class="band-body">
+          <header class="sec-head">
+            <h2 id="sec5-title" data-i18n="sec5.title">下载离线桌面端，或直接从命令行启动</h2>
+            <p class="sec-sub">
+              <span data-i18n="dl.sub.prefix">桌面客户端当前版本</span>
+              <code id="dl-version">v0.1.0-experimental.3</code>
+              <span class="dot-sep" aria-hidden="true">·</span>
+              <a
+                id="dl-notes-link"
+                href="https://github.com/Gaoyuan-0423/blot-workbench/releases/tag/wisplab-desktop-0.1.0-experimental.3"
+                target="_blank"
+                rel="noreferrer"
+                data-i18n="dl.notes"
+              >查看发布说明与校验和 ↗</a>
+            </p>
+          </header>
+
+          <div class="dl-grid">
+            <!-- macOS Card -->
+            <article class="dl-card" data-os-card="mac">
+              <div class="dl-card-head">
+                <h3>macOS</h3>
+                <span class="os-pill" hidden data-i18n="dl.yourOs">你的系统</span>
+              </div>
+              <p class="dl-desc" data-i18n="dl.mac.desc">离线集成 WB（含 BlotLens）、病理/IF 与 qPCR 全部工作台。</p>
+              <div class="dl-btns">
+                <a
+                  class="btn btn-primary btn-full"
+                  id="dl-mac-arm"
+                  href="https://github.com/Gaoyuan-0423/blot-workbench/releases/download/wisplab-desktop-0.1.0-experimental.3/WispLab-0.1.0-experimental.3-mac-arm64-unsigned.dmg"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span data-i18n="dl.mac.arm">Apple Silicon (.dmg)</span>
+                  <span class="file-size">140 MB</span>
+                </a>
+                <a
+                  class="btn btn-ghost btn-full"
+                  id="dl-mac-x64"
+                  href="https://github.com/Gaoyuan-0423/blot-workbench/releases/download/wisplab-desktop-0.1.0-experimental.3/WispLab-0.1.0-experimental.3-mac-x64-unsigned.dmg"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span data-i18n="dl.mac.x64">Intel (.dmg)</span>
+                  <span class="file-size">144 MB</span>
+                </a>
+              </div>
+              <p class="dl-foot-links">
+                <a id="dl-mac-arm-zip" href="https://github.com/Gaoyuan-0423/blot-workbench/releases/download/wisplab-desktop-0.1.0-experimental.3/WispLab-0.1.0-experimental.3-mac-arm64-unsigned.zip" target="_blank" rel="noreferrer">arm64.zip</a>
+                <span>·</span>
+                <a id="dl-mac-x64-zip" href="https://github.com/Gaoyuan-0423/blot-workbench/releases/download/wisplab-desktop-0.1.0-experimental.3/WispLab-0.1.0-experimental.3-mac-x64-unsigned.zip" target="_blank" rel="noreferrer">x64.zip</a>
+                <span>·</span>
+                <a id="dl-mac-sha" href="https://github.com/Gaoyuan-0423/blot-workbench/releases/download/wisplab-desktop-0.1.0-experimental.3/SHASUMS256.txt" target="_blank" rel="noreferrer">SHA256</a>
+              </p>
+              <p class="dl-tip" data-i18n="dl.mac.tip">未签名安装包：首次打开可在应用图标上右键选择「打开」。</p>
+            </article>
+
+            <!-- Windows Card -->
+            <article class="dl-card" data-os-card="win">
+              <div class="dl-card-head">
+                <h3>Windows</h3>
+                <span class="os-pill" hidden data-i18n="dl.yourOs">你的系统</span>
+              </div>
+              <p class="dl-desc" data-i18n="dl.win.desc">提供标准安装版与解压即用的便携版（Windows x64）。</p>
+              <div class="dl-btns">
+                <a
+                  class="btn btn-primary btn-full"
+                  id="dl-win-setup"
+                  href="https://github.com/Gaoyuan-0423/blot-workbench/releases/download/wisplab-desktop-0.1.0-experimental.3/WispLab-0.1.0-experimental.3-win-x64-setup-unsigned.exe"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span data-i18n="dl.win.setup">安装版 (.exe)</span>
+                  <span class="file-size">119 MB</span>
+                </a>
+                <a
+                  class="btn btn-ghost btn-full"
+                  id="dl-win-portable"
+                  href="https://github.com/Gaoyuan-0423/blot-workbench/releases/download/wisplab-desktop-0.1.0-experimental.3/WispLab-0.1.0-experimental.3-win-x64-portable-unsigned.exe"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span data-i18n="dl.win.portable">便携版 (.exe)</span>
+                  <span class="file-size">119 MB</span>
+                </a>
+              </div>
+              <p class="dl-foot-links">
+                <a id="dl-win-sha" href="https://github.com/Gaoyuan-0423/blot-workbench/releases/download/wisplab-desktop-0.1.0-experimental.3/SHASUMS256.txt" target="_blank" rel="noreferrer">SHASUMS256.txt</a>
+              </p>
+              <p class="dl-tip" data-i18n="dl.win.tip">未签名安装包：如遇 SmartScreen 提示，点击「更多信息 → 仍要运行」。</p>
+            </article>
+
+            <!-- Web & CLI Card -->
+            <article class="dl-card dl-card-cli">
+              <div class="dl-card-head">
+                <h3 data-i18n="dl.cli.title">在线版 &amp; CLI</h3>
+              </div>
+              <p class="dl-desc" data-i18n="dl.cli.desc">免安装直接用浏览器工作台，或克隆单仓启用命令行与 MCP 服务（需 Node.js ≥ 22.12）。</p>
+              <div class="mini-term">
+                <div class="code-head">
+                  <span class="code-title">wisplab-cli</span>
+                  <button type="button" class="copy-btn" data-copy-target="code-install" data-i18n="copy.btn">复制</button>
+                </div>
+                <pre><code id="code-install">git clone https://github.com/Gaoyuan-0423/wisplab-cli.git
+cd wisplab-cli &amp;&amp; npm run setup
+node cli.mjs doctor --strict &amp;&amp; npm link</code></pre>
+              </div>
+              <p class="dl-foot-links">
+                <a href="https://wb.wisplab.top/" data-language-link>WB ↗</a>
+                <span>·</span>
+                <a href="https://blotlens.top/" data-language-link data-blotlens-link>BlotLens ↗</a>
+                <span>·</span>
+                <a href="https://pathology.wisplab.top/" data-language-link>Pathology ↗</a>
+                <span>·</span>
+                <a href="https://pcr.wisplab.top/" data-language-link>PCR ↗</a>
+              </p>
+            </article>
+          </div>
         </div>
       </section>
     </main>
-    <footer class="site-footer">
-      <a href="./" class="footer-brand" data-language-link
-        >WispLab<span data-i18n="brand.tagline">实验数据分析</span></a
-      ><span data-i18n="footer.tagline">让每一步分析，都更清楚。</span
-      ><a href="https://wisplab.top/support.html"
-        ><span data-i18n="footer.support">技术支持</span></a
-      ><a href="https://wisplab.top/privacy.html"
-        ><span data-i18n="footer.privacy">隐私政策</span></a
-      ><a href="#main"
-        ><span data-i18n="footer.top">回到顶部</span>
-        <span aria-hidden="true">↑</span></a
-      >
+
+    <!-- ACADEMIC FOOTER -->
+    <footer class="foot">
+      <div class="foot-inner wrap">
+        <div class="foot-refs">
+          <h2 data-i18n="foot.refs">参考与文档</h2>
+          <ol class="ref-list">
+            <li>
+              <a href="https://github.com/Gaoyuan-0423/wisplab-cli" target="_blank" rel="noreferrer" data-i18n="ref.1">
+                WispLab 统一源码仓库（GitHub · Gaoyuan-0423/wisplab-cli）
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/Gaoyuan-0423/wisplab-cli/blob/main/GETTING-STARTED.md" target="_blank" rel="noreferrer" data-i18n="ref.2">
+                上手指南：CLI 依赖安装、MCP 配置与 AI 技能启用（GETTING-STARTED.md）
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/Gaoyuan-0423/wisplab-cli/blob/main/docs/qpcr-qc.md" target="_blank" rel="noreferrer" data-i18n="ref.3">
+                qPCR 质控参数、实验设计与分组统计说明（docs/qpcr-qc.md）
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/Gaoyuan-0423/wisplab-cli/blob/main/docs/image-review.md" target="_blank" rel="noreferrer" data-i18n="ref.4">
+                图像 ROI、复核输出与分析追溯格式（docs/image-review.md）
+              </a>
+            </li>
+            <li>
+              <a href="https://wisplab.top/support.html" data-i18n="footer.support">技术支持</a>
+            </li>
+            <li>
+              <a href="https://wisplab.top/privacy.html" data-i18n="footer.privacy">隐私政策</a>
+            </li>
+          </ol>
+        </div>
+
+        <div class="foot-meta">
+          <div class="meta-block">
+            <h3 data-i18n="foot.license.title">许可</h3>
+            <p data-i18n="foot.license.body">MIT 开源许可。所有分析工作台、命令行桥与桌面外壳源码均公开可查。</p>
+          </div>
+          <div class="meta-block">
+            <h3 data-i18n="foot.about.title">关于这一页</h3>
+            <p data-i18n="foot.about.body">
+              纯静态页面，零外部字体、零第三方追踪脚本，与离线桌面端共用同一份门户源码。
+            </p>
+          </div>
+          <p class="foot-back">
+            <a href="#top">
+              <span data-i18n="footer.top">回到顶部</span>
+              <span aria-hidden="true">↑</span>
+            </a>
+          </p>
+        </div>
+      </div>
     </footer>
+
+    <!-- LIGHTBOX DIALOG -->
+    <dialog class="lightbox" id="lightbox" data-i18n-aria-label="lb.label" aria-label="放大查看截图">
+      <div class="lb-bar">
+        <span class="lb-counter" id="lb-counter">1 / 4</span>
+        <div class="lb-controls">
+          <button type="button" class="lb-btn" id="lb-zoom-toggle" data-i18n="lb.actual">1:1 原始大小</button>
+          <button type="button" class="lb-btn" id="lb-prev" data-i18n-aria-label="lb.prev" aria-label="上一张">←</button>
+          <button type="button" class="lb-btn" id="lb-next" data-i18n-aria-label="lb.next" aria-label="下一张">→</button>
+          <button type="button" class="lb-btn" id="lb-close" data-i18n="lb.close">关闭 Esc</button>
+        </div>
+      </div>
+      <div class="lb-stage" id="lb-stage">
+        <img id="lb-img" src="./img/wb.png" alt="" />
+      </div>
+      <p class="lb-caption" id="lb-caption"></p>
+    </dialog>
   </body>
 </html>
