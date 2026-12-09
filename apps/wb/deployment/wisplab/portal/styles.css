@@ -1659,6 +1659,17 @@ button:focus-visible {
   color: var(--ink-2);
 }
 
+.inline-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inline-link:hover {
+  color: var(--accent-hover);
+}
+
 .dl-btns {
   display: flex;
   flex-direction: column;
