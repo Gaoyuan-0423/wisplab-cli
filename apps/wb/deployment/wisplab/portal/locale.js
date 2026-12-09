@@ -52,8 +52,8 @@ export const messages = {
     en: "WispLab unifies four everyday wet-lab workflows in a single repository: load a blot image to detect lanes, subtract background, and compute relative intensity",
   },
   "abstract.p2": {
-    zh: "；在浏览器或离线桌面端一站切换 WB、BlotLens 复核、病理染色/免疫荧光与 qPCR",
-    en: "; move seamlessly across WB, BlotLens review, pathology/IF, and qPCR in your browser or desktop app",
+    zh: "；在浏览器中一站切换 WB、BlotLens 复核、病理染色/免疫荧光与 qPCR，并提供离线桌面端",
+    en: "; move seamlessly across WB, BlotLens review, pathology/IF, and qPCR in your browser, with an offline desktop build for WB, pathology/IF, and qPCR",
   },
   "abstract.p3": {
     zh: "；算法参数与质量体检实时透明",
@@ -479,9 +479,17 @@ export const messages = {
   "dl.sub.prefix": { zh: "桌面客户端当前版本", en: "Current desktop build" },
   "dl.notes": { zh: "查看发布说明与校验和 ↗", en: "Release notes & checksums ↗" },
   "dl.yourOs": { zh: "你的系统", en: "Your OS" },
-  "dl.mac.desc": {
-    zh: "离线集成 WB（含 BlotLens）、病理/IF 与 qPCR 全部工作台。",
-    en: "Bundles WB (with BlotLens), Pathology/IF, and PCR workbenches offline.",
+  "dl.mac.desc.a": {
+    zh: "桌面实验版（10 月 25 日）：支持离线 WB、病理/IF 和 qPCR。BlotLens 请先用",
+    en: "Desktop experimental build (Oct 25): offline WB, Pathology/IF, and qPCR. For BlotLens, use the ",
+  },
+  "dl.blotlensWeb": {
+    zh: "网页版",
+    en: "web app",
+  },
+  "dl.desc.end": {
+    zh: "。",
+    en: ".",
   },
   "dl.mac.arm": { zh: "Apple Silicon (.dmg)", en: "Apple Silicon (.dmg)" },
   "dl.mac.x64": { zh: "Intel (.dmg)", en: "Intel (.dmg)" },
@@ -489,9 +497,9 @@ export const messages = {
     zh: "未签名安装包：首次打开可在应用图标上右键选择「打开」。",
     en: "Unsigned build: on first launch, right-click the app and choose Open.",
   },
-  "dl.win.desc": {
-    zh: "提供标准安装版与解压即用的便携版（Windows x64）。",
-    en: "Available as a standard installer or zero-install portable executable (Windows x64).",
+  "dl.win.desc.a": {
+    zh: "桌面实验版（10 月 25 日）：支持离线 WB、病理/IF 和 qPCR（Windows x64）。BlotLens 请先用",
+    en: "Desktop experimental build (Oct 25): offline WB, Pathology/IF, and qPCR (Windows x64). For BlotLens, use the ",
   },
   "dl.win.setup": { zh: "安装版 (.exe)", en: "Installer (.exe)" },
   "dl.win.portable": { zh: "便携版 (.exe)", en: "Portable (.exe)" },
