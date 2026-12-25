@@ -225,8 +225,9 @@ def rehearsal(previous, candidate, destination, previous_service=None):
                                         (old, old_archive, old_manifest)):
         installer.deploy(archive, document["archive"]["sha256"], document["version"])
         embedded_api = "blotlens/index.html" in manifest["sites"]["wb"]["files"]
-        if installer.snippet.read_bytes() != deploy.caddy_snippet(base, embedded_blotlens=embedded_api):
-            raise ValueError("Installed Caddy router differs from the selected WB release")
+        videos = any(deploy.PORTAL_FILM.fullmatch(f"portal/{name}") for name in manifest["sites"]["portal"]["files"])
+        if installer.snippet.read_bytes() != deploy.caddy_snippet(base, embedded_blotlens=embedded_api, portal_videos=videos):
+            raise ValueError("Installed Caddy router differs from the selected release")
         for site, identity in manifest["sites"].items():
             actual = release.file_hashes((base / "current" / site).resolve())
             expected = identity["files"]

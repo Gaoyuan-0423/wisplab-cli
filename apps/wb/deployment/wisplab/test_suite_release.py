@@ -107,7 +107,7 @@ class SuiteTests(unittest.TestCase):
             root = Path(temp).resolve()
             threading.Thread(target=backend.serve_forever, daemon=True).start()
             current = root / "current"
-            config = deploy.caddy_snippet(root).decode()
+            config = deploy.caddy_snippet(root, portal_videos=True).decode()
             addresses = {}
             for site, host in deploy.SITES.items():
                 folder = current / site
@@ -118,6 +118,11 @@ class SuiteTests(unittest.TestCase):
                     port = sock.getsockname()[1]
                 addresses[site] = f"http://127.0.0.1:{port}"
                 config = config.replace(host + " {", addresses[site] + " {", 1)
+            videos = current / "portal/videos"
+            videos.mkdir()
+            (videos / "cli-zh.vtt").write_text("WEBVTT\n")
+            (videos / "cli-zh.mp4").write_bytes(b"0123456789")
+            (videos / "cli-zh.webp").write_bytes(b"cover")
             embedded = current / "wb/blotlens"
             embedded.mkdir()
             (embedded / "index.html").write_text("manual-review")
@@ -143,6 +148,13 @@ class SuiteTests(unittest.TestCase):
                     for site, addr in addresses.items():
                         with urlopen(addr, timeout=3) as response:
                             self.assertEqual(response.read().decode(), site)
+                    prefix = addresses["portal"] + "/videos/cli-zh."
+                    for ext, mime in (("vtt", "text/vtt"), ("mp4", "video/mp4"), ("webp", "image/webp")):
+                        with urlopen(prefix + ext) as response:
+                            self.assertEqual(response.headers.get_content_type(), mime)
+                    with urlopen(Request(prefix + "mp4", headers={"Range": "bytes=3-6"})) as response:
+                        self.assertEqual(response.status, 206)
+                        self.assertEqual(response.read(), b"3456")
                     with urlopen(addresses["wb"] + "/blotlens/") as response:
                         self.assertEqual(response.read(), b"manual-review")
                     request = Request(addresses["wb"] + "/blotlens/api/mock", data=b'{"example":"synthetic"}',

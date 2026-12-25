@@ -238,10 +238,15 @@ def no_symlink_ancestors(path: Path):
             raise DeployError(f"Refusing symlinked deployment/config path: {component}")
 
 
-def caddy_snippet(base: Path, *, embedded_blotlens: bool = True) -> bytes:
+def caddy_snippet(base: Path, *, embedded_blotlens: bool = True, portal_videos: bool = False) -> bytes:
     blocks = [f"# Managed by {OWNER}; static sites and optional cloud API import; preserve the main Caddyfile.\n"]
     for site, domain in SITES.items():
         cloud = "    import /etc/caddy/wisplab-cloud/*.caddy\n" if site == "portal" else ""
+        # Some Caddy hosts lack WebVTT and WebP entries in the system MIME table.
+        media = """    header /videos/*.mp4 Content-Type video/mp4
+    header /videos/*.vtt Content-Type "text/vtt; charset=utf-8"
+    header /videos/*.webp Content-Type image/webp
+""" if site == "portal" and portal_videos else ""
         review_api = """    handle /blotlens/api/* {
         uri strip_prefix /blotlens
         request_body {
@@ -254,7 +259,7 @@ def caddy_snippet(base: Path, *, embedded_blotlens: bool = True) -> bytes:
     }
 """ if site == "wb" and embedded_blotlens else ""
         blocks.append(f'''{domain} {{
-{cloud}{review_api}    encode zstd gzip
+{cloud}{media}{review_api}    encode zstd gzip
     header Cache-Control "no-cache"
     handle /release.json {{
         root * {base}/current
@@ -431,6 +436,7 @@ class Deployment:
         # Both legacy and single-repository web archives have schemaVersion 1. The
         # verified WB file inventory identifies the release that needs the API.
         embedded = "blotlens/index.html" in manifest["sites"]["wb"]["files"]
+        videos = any(PORTAL_FILM.fullmatch(f"portal/{name}") for name in manifest["sites"]["portal"]["files"])
         no_symlink_ancestors(self.caddyfile)
         regular(self.caddyfile)
         self.prepare_base()
@@ -439,10 +445,11 @@ class Deployment:
             original = self.caddyfile.read_bytes()
             config_stat = self.caddyfile.stat()
             candidate_bytes = self.config_candidate(original)
-            snippet_bytes = caddy_snippet(self.base, embedded_blotlens=embedded)
+            snippet_bytes = caddy_snippet(self.base, embedded_blotlens=embedded, portal_videos=videos)
             snippet_original = self.existing_snippet()
             if snippet_original is not None and snippet_original not in (
-                caddy_snippet(self.base, embedded_blotlens=False), caddy_snippet(self.base, embedded_blotlens=True)
+                caddy_snippet(self.base, embedded_blotlens=api, portal_videos=films)
+                for api in (False, True) for films in (False, True)
             ):
                 raise DeployError("wisplab.caddy already exists with unknown content; refusing to overwrite")
             snippet_stat = self.snippet.stat() if snippet_original is not None else None

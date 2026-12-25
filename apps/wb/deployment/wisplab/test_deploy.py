@@ -201,6 +201,22 @@ class DeployTests(unittest.TestCase):
                 self.assertEqual(self.caddy.read_text().count(f"import {self.target.snippet}"), 1)
                 self.assertEqual(self.target.deploy(*package)["status"], "unchanged")
 
+    def test_media_headers_are_scoped_to_portal_and_reversible(self):
+        for embedded in (False, True):
+            common = {"wb/blotlens/index.html": b"embedded"} if embedded else {}
+            before = archive(self.root, f"before-{embedded}", extra=common)
+            after = archive(self.root, f"after-{embedded}", extra={**common, "portal/videos/cli-en.mp4": b"film"})
+            self.target.deploy(*before)
+            original = self.target.snippet.read_bytes()
+            self.assertNotIn(b"/videos/", original)
+            self.target.deploy(*after)
+            config = self.target.snippet.read_bytes()
+            self.assertIn(b"header /videos/*.vtt Content-Type ", config)
+            self.assertEqual(config.count(b"header /videos/"), 3)
+            self.assertNotIn(b"/videos/", config.split(b"wb.wisplab.top {")[1])
+            self.target.deploy(*before)
+            self.assertEqual(self.target.snippet.read_bytes(), original)
+
     def test_failure_restores_exact_snippet_and_target_in_both_directions(self):
         old = archive(self.root, "old")
         new = archive(self.root, "new", extra={"wb/blotlens/index.html": b"embedded"})
