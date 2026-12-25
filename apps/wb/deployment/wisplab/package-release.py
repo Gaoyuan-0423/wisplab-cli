@@ -37,11 +37,17 @@ REPOSITORIES = {
 PORTAL_FILES = {"index.html", "styles.css", "favicon.svg"}
 PORTAL_OPTIONAL_FILES = {"locale.js", "portal.js", "support.html", "privacy.html", "platform/client.js", "platform/wisplab.js", "platform/wisplab.css", "platform/manifest.json"}
 PORTAL_IMAGE = re.compile(r"img/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|webp|svg)\Z")
+PORTAL_FILMS = ("overview", "blots", "tissue", "fluorescence", "qpcr", "cli")
+PORTAL_VIDEO_FILES = {
+    f"videos/{film}-{lang}.{ext}"
+    for film in PORTAL_FILMS for lang in ("zh", "en") for ext in ("mp4", "vtt", "webp")
+} | {"videos/glass.webp"} | {f"videos/{film}-thumb.webp" for film in PORTAL_FILMS if film != "overview"}
 PLATFORM_FILES = {"platform/client.js", "platform/wisplab.js", "platform/wisplab.css", "platform/manifest.json"}
 
 
 def portal_asset_allowed(name: str) -> bool:
-    return name in PORTAL_FILES or name in PORTAL_OPTIONAL_FILES or bool(PORTAL_IMAGE.fullmatch(name))
+    return (name in PORTAL_FILES or name in PORTAL_OPTIONAL_FILES
+            or name in PORTAL_VIDEO_FILES or bool(PORTAL_IMAGE.fullmatch(name)))
 ORT_FILES = {"ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs",
              "ort-wasm-simd-threaded.jsep.wasm", "ort-wasm-simd-threaded.jsep.mjs"}
 FORBIDDEN_COMPONENTS = {
@@ -202,9 +208,17 @@ def collect_files(root: Path, *, portal: bool = False) -> dict[str, bytes]:
     walk(root)
     if "index.html" not in collected:
         raise PackageError(f"Built index.html is missing: {root}")
-    if portal and (not PORTAL_FILES.issubset(collected)
-                   or any(not portal_asset_allowed(name) for name in collected)):
-        raise PackageError("Portal requires index.html, styles.css, favicon.svg; only locale.js, portal.js, img/* screenshots, the verified platform assets and excluded .qa/ are additionally allowed.")
+    if portal:
+        if not PORTAL_FILES.issubset(collected):
+            raise PackageError("Portal requires index.html, styles.css and favicon.svg")
+        for name in collected:
+            if not portal_asset_allowed(name):
+                raise PackageError(f"Unapproved portal asset: {name}")
+        # Film URLs are added on demand in JS. Older portals have no player.
+        if b'id="film-dialog"' in collected["index.html"] or not PORTAL_VIDEO_FILES.isdisjoint(collected):
+            missing = sorted(name for name in PORTAL_VIDEO_FILES if not collected.get(name))
+            if missing:
+                raise PackageError(f"Incomplete portal videos: {', '.join(missing)}")
     validate_platform(collected)
     return collected
 

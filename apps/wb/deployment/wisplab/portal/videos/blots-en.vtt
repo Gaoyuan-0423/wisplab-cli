@@ -1,0 +1,45 @@
+WEBVTT
+
+1
+00:00:00.420 --> 00:00:03.740
+What counts as signal, and what counts as background?
+
+2
+00:00:04.140 --> 00:00:06.840
+Open the original blot in WispLab.
+
+3
+00:00:07.040 --> 00:00:09.870
+Check each suggested lane against the image.
+
+4
+00:00:10.290 --> 00:00:12.460
+The solid box marks the band.
+
+5
+00:00:12.710 --> 00:00:15.260
+The dashed box samples the local background.
+
+6
+00:00:15.570 --> 00:00:18.860
+Subtract the background, then compare with the reference lane.
+
+7
+00:00:19.410 --> 00:00:21.100
+Only have a screenshot?
+
+8
+00:00:21.280 --> 00:00:23.990
+Use BlotLens to review trends row by row.
+
+9
+00:00:24.200 --> 00:00:27.280
+For quantitative results, go back to the original.
+
+10
+00:00:27.720 --> 00:00:28.900
+WispLab.
+
+11
+00:00:29.030 --> 00:00:31.590
+Trace each lane back to the image.

@@ -691,6 +691,84 @@ function initLightbox() {
   return render;
 }
 
+// Website only. Keep media URLs off the player until a visitor chooses a film.
+function initFilms() {
+  const dialog = document.getElementById("film-dialog");
+  if (!dialog || document.documentElement.classList.contains("is-desktop")) return;
+
+  const player = document.getElementById("film-player");
+  const error = document.getElementById("film-error");
+  const titles = dialog.querySelectorAll("[data-film]");
+  let active;
+  let language;
+  let resumeAt = 0;
+
+  function show(topic, time = 0, play = true) {
+    const item = [...titles].find((button) => button.dataset.film === topic);
+    if (!item) return;
+    active = topic;
+    language = isEn() ? "en" : "zh";
+    const base = `./videos/${topic}-${language}`;
+    const rate = player.playbackRate;
+    resumeAt = time;
+    error.hidden = true;
+    for (const button of titles) {
+      button.setAttribute("aria-pressed", String(button === item));
+    }
+    document.getElementById("film-title").textContent = item.textContent;
+    document.getElementById("film-save").href = base + ".mp4";
+    // The dialogue is already captioned in the picture. Offer VTT separately.
+    document.getElementById("film-subtitles").href = base + ".vtt";
+    if (!dialog.open) dialog.showModal();
+    player.poster = base + ".webp";
+    player.preload = time > 0 ? "metadata" : "none";
+    player.onloadedmetadata = () => {
+      player.playbackRate = rate;
+      if (resumeAt > 0) player.currentTime = Math.min(resumeAt, player.duration);
+      resumeAt = 0;
+    };
+    player.src = base + ".mp4";
+    if (play) {
+      // A mobile browser can require a second gesture. Keep native controls usable.
+      player.play().catch(() => {
+        if (player.error) error.hidden = false;
+      });
+    }
+  }
+
+  for (const img of document.querySelectorAll(".film-thumb img")) {
+    img.src = `./videos/${img.closest("[data-film]").dataset.film}-thumb.webp`;
+  }
+  for (const node of document.querySelectorAll(".film-shelf, .film-links")) {
+    node.hidden = false;
+  }
+  for (const button of document.querySelectorAll("[data-film]")) {
+    button.addEventListener("click", () => show(button.dataset.film));
+  }
+  document.getElementById("film-close").addEventListener("click", () => dialog.close());
+  document.getElementById("film-retry").addEventListener("click", () => show(active));
+  player.addEventListener("error", () => {
+    if (dialog.open && player.error) error.hidden = false;
+  });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    player.onloadedmetadata = null;
+    player.pause();
+    player.removeAttribute("src");
+    player.removeAttribute("poster");
+    player.load();
+  });
+  window.addEventListener("wisplab:language-change", () => {
+    if (!dialog.open || language === (isEn() ? "en" : "zh")) return;
+    const time = player.ended ? 0 : resumeAt || player.currentTime;
+    show(active, time, !player.paused && !player.ended);
+  });
+}
+
+
 function syncLocalizedImages() {
   const en = isEn();
   document.querySelectorAll("img[data-img-zh][data-img-en]").forEach((img) => {
@@ -702,6 +780,7 @@ function syncLocalizedImages() {
 }
 
 initDesktopMode();
+initFilms();
 initTheme();
 initDesktopReleaseLinks();
 syncLocalizedImages();

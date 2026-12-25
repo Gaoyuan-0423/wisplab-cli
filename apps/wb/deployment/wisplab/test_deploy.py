@@ -75,6 +75,17 @@ class Runner:
 
 
 class DeployTests(unittest.TestCase):
+    def test_video_and_caption_paths_are_limited_to_portal_films(self):
+        for film in ('overview', 'blots', 'tissue', 'fluorescence', 'qpcr', 'cli'):
+            for lang in ('zh', 'en'):
+                for ext in ('mp4', 'vtt'):
+                    name = f'portal/videos/{film}-{lang}.{ext}'
+                    self.assertEqual(deploy.file_path(name).as_posix(), name)
+        for name in ('wb/videos/cli-en.mp4', 'portal/cli-en.mp4', 'portal/videos/../cli-en.mp4',
+                     'portal/videos/cli-fr.vtt', 'portal/videos/extra-en.mp4', 'portal/videos/cli-en.mov'):
+            with self.assertRaises(deploy.DeployError, msg=name):
+                deploy.file_path(name)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name).resolve()
@@ -189,6 +200,22 @@ class DeployTests(unittest.TestCase):
                                  deploy.caddy_snippet(self.base, embedded_blotlens=embedded))
                 self.assertEqual(self.caddy.read_text().count(f"import {self.target.snippet}"), 1)
                 self.assertEqual(self.target.deploy(*package)["status"], "unchanged")
+
+    def test_media_headers_are_scoped_to_portal_and_reversible(self):
+        for embedded in (False, True):
+            common = {"wb/blotlens/index.html": b"embedded"} if embedded else {}
+            before = archive(self.root, f"before-{embedded}", extra=common)
+            after = archive(self.root, f"after-{embedded}", extra={**common, "portal/videos/cli-en.mp4": b"film"})
+            self.target.deploy(*before)
+            original = self.target.snippet.read_bytes()
+            self.assertNotIn(b"/videos/", original)
+            self.target.deploy(*after)
+            config = self.target.snippet.read_bytes()
+            self.assertIn(b"header /videos/*.vtt Content-Type ", config)
+            self.assertEqual(config.count(b"header /videos/"), 3)
+            self.assertNotIn(b"/videos/", config.split(b"wb.wisplab.top {")[1])
+            self.target.deploy(*before)
+            self.assertEqual(self.target.snippet.read_bytes(), original)
 
     def test_failure_restores_exact_snippet_and_target_in_both_directions(self):
         old = archive(self.root, "old")

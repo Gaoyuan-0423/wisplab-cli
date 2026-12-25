@@ -6,6 +6,8 @@ This guide installs the local CLI/MCP bridge and its three analysis engines. You
 
 If you already have an IHC result JSON and reference JSON, this repository and Node.js are enough to run `node cli.mjs ihc-validate result.json reference.json`. This offline comparison reads no engine configuration and starts no analysis engine or browser.
 
+[Watch the 32-second CLI demo](apps/wb/deployment/wisplab/portal/videos/cli-en.mp4?raw=true)
+
 ## 1. Install the four applications
 
 Use Git, Node.js ≥ 22.12 and npm on macOS, Linux or WSL. The setup command installs dependencies from each app’s lockfile and the matching Chromium browser. On Linux, follow Playwright’s instructions if system libraries are missing.

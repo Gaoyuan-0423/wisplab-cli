@@ -1,0 +1,41 @@
+WEBVTT
+
+1
+00:00:00.460 --> 00:00:03.690
+What do you want to measure in this section?
+
+2
+00:00:04.080 --> 00:00:06.600
+Choose your stain in WispLab.
+
+3
+00:00:06.970 --> 00:00:10.010
+For IHC, check the region you want to measure.
+
+4
+00:00:10.360 --> 00:00:13.510
+Positive area tells you how much of the region is stained.
+
+5
+00:00:13.910 --> 00:00:17.500
+The nuclear count tells you how many nuclei are positive.
+
+6
+00:00:17.950 --> 00:00:20.730
+For H&E or Masson staining,
+
+7
+00:00:20.910 --> 00:00:23.510
+review stained area and optical density.
+
+8
+00:00:23.860 --> 00:00:27.250
+Check the mask against the image before exporting.
+
+9
+00:00:27.700 --> 00:00:28.860
+WispLab.
+
+10
+00:00:29.010 --> 00:00:31.660
+Connect each result to its tissue section.

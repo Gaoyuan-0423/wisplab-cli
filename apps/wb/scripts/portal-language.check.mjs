@@ -58,3 +58,29 @@ test("portal links within the homepage point to existing sections", () => {
     assert.ok(ids.has(hash), `Missing homepage anchor: #${hash}`);
   }
 });
+
+test("portal films load on demand and have matching Chinese and English media", () => {
+  const root = new URL("../deployment/wisplab/portal/", import.meta.url);
+  const html = readFileSync(new URL("index.html", root), "utf8");
+  const player = html.match(/<video\b[^>]*>/g);
+  assert.equal(player?.length, 1);
+  assert.match(player[0], /preload="none"/);
+  assert.doesNotMatch(player[0], /\b(?:src|autoplay)\b/);
+  assert.doesNotMatch(html, /<source\b|<link\b[^>]*\.mp4/);
+
+  const films = (markup) => [...markup.matchAll(/data-film="([^"]+)"/g)].map((match) => match[1]);
+  const topics = films(html.match(/<section id="videos"[\s\S]*?<\/section>/)[0]);
+  assert.deepEqual(topics, ["overview", "blots", "tissue", "fluorescence", "qpcr", "cli"]);
+  assert.deepEqual(films(html.match(/<dialog class="film-dialog"[\s\S]*?<\/dialog>/)[0]), topics);
+  for (const topic of films(html)) assert.ok(topics.includes(topic), topic);
+  for (const topic of topics) {
+    for (const lang of ["zh", "en"]) {
+      const stem = "videos/" + topic + "-" + lang;
+      const mp4 = readFileSync(new URL(stem + ".mp4", root));
+      const metadata = mp4.indexOf("moov");
+      assert.ok(metadata > 0 && metadata < mp4.indexOf("mdat"), stem + " needs fast start");
+      assert.match(readFileSync(new URL(stem + ".vtt", root), "utf8"), /^WEBVTT\s+[\s\S]*-->/);
+      assert.equal(readFileSync(new URL(stem + ".webp", root)).toString("ascii", 8, 12), "WEBP");
+    }
+  }
+});

@@ -92,11 +92,34 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(packager.PackageError, 'missing built asset'):
             packager.check_index('portal', {k: v for k, v in files.items() if k != 'locale.js'})
         (portal / 'img' / 'unexpected.js').write_text('export const bad = true;')
-        with self.assertRaisesRegex(packager.PackageError, 'only locale.js'):
+        with self.assertRaisesRegex(packager.PackageError, 'Unapproved portal asset'):
             packager.collect_files(portal, portal=True)
         (portal / 'img' / 'unexpected.js').unlink()
         (portal / 'unexpected.js').write_text('export const unexpected = true;')
-        with self.assertRaisesRegex(packager.PackageError, 'only locale.js'):
+        with self.assertRaisesRegex(packager.PackageError, 'Unapproved portal asset'):
+            packager.collect_files(portal, portal=True)
+
+    def test_portal_player_requires_all_localized_films_and_no_other_media(self):
+        packager = r.load_module('portal_film_test', 'package-release.py')
+        portal = (self.root / 'portal').resolve()
+        portal.mkdir()
+        for name in packager.PORTAL_FILES:
+            (portal / name).write_text('legacy')
+        packager.collect_files(portal, portal=True)
+        (portal / 'index.html').write_text('<dialog id="film-dialog"></dialog>')
+        with self.assertRaisesRegex(packager.PackageError, 'Incomplete portal videos'):
+            packager.collect_files(portal, portal=True)
+        (portal / 'videos').mkdir()
+        for name in packager.PORTAL_VIDEO_FILES:
+            (portal / name).write_bytes(b'preview')
+        packager.collect_files(portal, portal=True)
+        for name in ('videos/cli-en.mp4', 'videos/tissue-zh.vtt', 'videos/qpcr-thumb.webp'):
+            (portal / name).unlink()
+            with self.assertRaisesRegex(packager.PackageError, name):
+                packager.collect_files(portal, portal=True)
+            (portal / name).write_bytes(b'preview')
+        (portal / 'videos/extra-en.mp4').write_bytes(b'preview')
+        with self.assertRaisesRegex(packager.PackageError, 'Unapproved portal asset'):
             packager.collect_files(portal, portal=True)
 
     def test_draft_lookup_falls_back_to_authorized_list(self):

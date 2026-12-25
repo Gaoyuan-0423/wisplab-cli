@@ -1,0 +1,41 @@
+WEBVTT
+
+1
+00:00:00.420 --> 00:00:03.780
+Where do you start with qPCR data?
+
+2
+00:00:04.130 --> 00:00:06.950
+Open the instrument export in WispLab.
+
+3
+00:00:07.240 --> 00:00:10.160
+Check the sample names, targets and cycle values.
+
+4
+00:00:10.490 --> 00:00:13.670
+Confirm the reference gene and the control samples.
+
+5
+00:00:14.010 --> 00:00:16.960
+Review replicate wells and quality warnings.
+
+6
+00:00:17.660 --> 00:00:19.950
+Here, the error bars show variation
+
+7
+00:00:20.000 --> 00:00:22.770
+between technical replicates only.
+
+8
+00:00:23.830 --> 00:00:27.130
+Export the chart as a vector file or an image.
+
+9
+00:00:27.630 --> 00:00:28.890
+WispLab.
+
+10
+00:00:29.040 --> 00:00:31.670
+From your raw table to a finished chart.

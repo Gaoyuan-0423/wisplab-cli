@@ -4,6 +4,8 @@
 
 WispLab contains four applications for Western blots, pathology and immunofluorescence, qPCR, and BlotLens screenshot review. The CLI and MCP server use the analysis code from the corresponding workbench. BlotLens supports editable ROIs, trend review and exports.
 
+[Watch the 54-second overview](apps/wb/deployment/wisplab/portal/videos/overview-en.mp4?raw=true) · [Watch the 32-second CLI demo](apps/wb/deployment/wisplab/portal/videos/cli-en.mp4?raw=true)
+
 ## Capabilities
 
 | Command | Engine | Exposed capabilities |

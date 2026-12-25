@@ -14,6 +14,8 @@
 
 `apps.yml` 随 PR 在 macOS 和 Windows 运行桌面打包与离线 smoke。正式候选取同一 `main` SHA 的完整 `apps.yml`、`ci.yml` 成功记录。门户取 Git 对象。打包会复核 ZIP 摘要、逐文件哈希、Portal 与三站共享资源，以及独立和内嵌 BlotLens 的字节一致性。
 
+首页的总片和五条短片随官网打包。每条都有中文、英文的 MP4、WebVTT 字幕和封面，桌面离线包会排除整个视频目录。首次部署含视频的版本时，按下文「服务器与 BlotLens」第 2 步先更新服务器脚本。旧版 `deploy.py` 会拒收 MP4 和 VTT。部署器会根据归档中官网媒体的清单，在 Caddy 中仅为 `/videos/` 声明 MP4、VTT、WebP 的内容类型。恢复无视频的版本时，同时恢复旧模板。预演时检查两种语言的播放、拖动进度和字幕下载，确认 MP4 分段请求返回 HTTP 206，VTT 类型为 `text/vtt`。
+
 ## 本机离线预演
 
 先在四个应用各自安装锁定依赖并构建。WB 构建会调用本仓的 BlotLens 源码。用 `npm --prefix apps/blotlens run package:release` 生成 Node 服务包。准备一个全新的临时目录，并指定旧站点实际生效的标签；独立 BlotLens 的历史服务包另存一份。下例的两个标签是 2026-11-24 预演采用的基线，下一次切换请先核对实际生效版本和 Pages 各应用的提交。

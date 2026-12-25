@@ -52,6 +52,10 @@ def git(root, *args):
 
 def put_files(source, target, *, portal=False, site=None):
     files = validation.collect_files(source, portal=portal)
+    if portal:
+        # The offline launcher hides the website's video player.
+        for name in validation.PORTAL_VIDEO_FILES:
+            files.pop(name, None)
     validation.check_index(site or 'portal', files)
     if site:
         validation.validate_ci_layout(site, files)
