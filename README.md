@@ -4,6 +4,8 @@
 
 WispLab 把 WB、病理/IF、qPCR 和 BlotLens 四个应用放在同一仓库。网页、命令行和 MCP 直接调用对应应用的分析代码。BlotLens 支持基于截图的 ROI 编辑、趋势复核和结果导出。
 
+[观看 54 秒产品总览](apps/wb/deployment/wisplab/portal/videos/overview-zh.mp4?raw=true) · [观看 32 秒命令行演示](apps/wb/deployment/wisplab/portal/videos/cli-zh.mp4?raw=true)
+
 ## 能做什么
 
 | 命令 | 引擎 | 当前接口提供的能力 |

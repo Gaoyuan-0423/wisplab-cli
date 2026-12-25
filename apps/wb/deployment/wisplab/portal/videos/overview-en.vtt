@@ -1,0 +1,77 @@
+WEBVTT
+
+1
+00:00:00.400 --> 00:00:01.550
+WispLab.
+
+2
+00:00:01.750 --> 00:00:03.360
+Different experiments.
+
+3
+00:00:03.420 --> 00:00:05.850
+One workspace for quantitative analysis.
+
+4
+00:00:06.280 --> 00:00:08.120
+For Western blots,
+
+5
+00:00:08.180 --> 00:00:11.440
+check the band and background selections.
+
+6
+00:00:11.890 --> 00:00:14.660
+With a screenshot, review trends row by row.
+
+7
+00:00:15.330 --> 00:00:18.440
+Choose a method that matches your tissue stain.
+
+8
+00:00:18.740 --> 00:00:20.750
+For immunohistochemistry,
+
+9
+00:00:20.840 --> 00:00:23.730
+review positive area and positive nuclei separately.
+
+10
+00:00:24.270 --> 00:00:26.370
+For fluorescence,
+
+11
+00:00:26.390 --> 00:00:28.790
+check the mean intensity in each channel.
+
+12
+00:00:29.130 --> 00:00:32.710
+Then use the overlay to see where the signals overlap.
+
+13
+00:00:33.270 --> 00:00:35.080
+For qPCR,
+
+14
+00:00:35.120 --> 00:00:38.360
+check the reference gene and control samples.
+
+15
+00:00:38.750 --> 00:00:41.750
+Review the chart, then export it for your report.
+
+16
+00:00:42.280 --> 00:00:45.480
+Analyze locally in your browser.
+
+17
+00:00:45.610 --> 00:00:48.590
+For batch jobs, use the command line.
+
+18
+00:00:49.080 --> 00:00:50.190
+WispLab.
+
+19
+00:00:50.330 --> 00:00:53.560
+See what goes into each result.

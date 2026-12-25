@@ -6,6 +6,8 @@
 
 如果已有 IHC 分析 JSON 和参考 JSON，只需本仓库代码与 Node.js，即可运行 `node cli.mjs ihc-validate result.json reference.json`。该离线比较不读取引擎配置，也不启动分析引擎或浏览器。
 
+[观看 32 秒命令行演示](apps/wb/deployment/wisplab/portal/videos/cli-zh.mp4?raw=true)
+
 ## 1. 安装四个应用
 
 准备 Git、Node.js ≥ 22.12 和 npm。CLI 支持 macOS、Linux 和 Windows WSL。进入仓库后，使用一条命令为四个应用安装锁定依赖和 Chromium。Linux 如缺少浏览器系统库，请按 Playwright 提示安装。

@@ -1,0 +1,41 @@
+WEBVTT
+
+1
+00:00:00.390 --> 00:00:03.700
+How bright is the signal? Where does it overlap?
+
+2
+00:00:04.070 --> 00:00:06.450
+WispLab lets you check these separately.
+
+3
+00:00:06.480 --> 00:00:10.160
+Measure intensity from the original eight or sixteen bit image.
+
+4
+00:00:10.500 --> 00:00:13.410
+Select a channel to see its mean intensity.
+
+5
+00:00:13.780 --> 00:00:17.280
+For colocalization, choose a pair of channels.
+
+6
+00:00:17.600 --> 00:00:20.920
+In this overlay, white marks the overlap.
+
+7
+00:00:21.230 --> 00:00:24.250
+Each Manders coefficient describes a different direction.
+
+8
+00:00:24.460 --> 00:00:27.290
+Read them separately, alongside the image.
+
+9
+00:00:27.740 --> 00:00:28.900
+WispLab.
+
+10
+00:00:29.090 --> 00:00:31.580
+From intensity to overlap.

@@ -128,6 +128,46 @@
             </p>
           </div>
 
+          <section id="videos" class="film-shelf" aria-label="产品视频" data-i18n-aria-label="films.label" hidden>
+            <button type="button" class="film-cover" data-film="overview" aria-haspopup="dialog">
+              <span class="film-wordmark">WispLab</span>
+              <span class="film-tag" data-i18n="films.tag">实验数据定量工作台</span>
+              <span class="film-action">
+                <span class="play-icon" aria-hidden="true"></span>
+                <span data-i18n="films.watch">观看总片</span>
+                <span class="film-length">0:54</span>
+              </span>
+            </button>
+            <div class="film-head">
+              <strong data-i18n="films.short">功能短片</strong>
+              <span data-i18n="films.time">每条 32 秒</span>
+            </div>
+            <div class="film-row">
+              <button type="button" class="film-topic" data-film="blots" aria-haspopup="dialog">
+                <span class="film-thumb"><img alt="" width="320" height="216" /></span>
+                <span data-i18n="films.blots">条带分析</span>
+              </button>
+              <button type="button" class="film-topic" data-film="tissue" aria-haspopup="dialog">
+                <span class="film-thumb"><img alt="" width="320" height="216" /></span>
+                <span data-i18n="films.tissue">组织染色</span>
+              </button>
+              <button type="button" class="film-topic" data-film="fluorescence" aria-haspopup="dialog">
+                <span class="film-thumb"><img alt="" width="320" height="216" /></span>
+                <span data-i18n="films.fluorescence">荧光分析</span>
+              </button>
+              <button type="button" class="film-topic" data-film="qpcr" aria-haspopup="dialog">
+                <span class="film-thumb"><img alt="" width="320" height="216" /></span>
+                <span data-i18n="films.qpcr">qPCR</span>
+              </button>
+              <button type="button" class="film-topic" data-film="cli" aria-haspopup="dialog">
+                <span class="film-thumb"><img alt="" width="320" height="216" /></span>
+                <span data-i18n="films.cli">命令行</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div class="hero-paper">
           <aside class="hero-aside" data-i18n-aria-label="abstract.label" aria-label="摘要">
             <svg class="lab-motif" viewBox="0 0 384 78" fill="none" aria-hidden="true">
               <!-- Panel 1: Western blot lanes & bar profile -->
@@ -205,40 +245,40 @@
               </dd>
             </dl>
           </aside>
-        </div>
 
-        <figure class="hero-figure frame-figure" id="fig-1">
-          <div class="shot-frame">
-            <img
-              src="./img/wb.png"
-              data-img-zh="./img/wb.png"
-              data-img-en="./img/wb-en.png"
-              width="2720"
-              height="1760"
-              data-i18n-alt="fig1.alt"
-              alt="WispLab WB 工作台实景界面：左侧显示 6 条泳道的自动条带框与背景框，右侧展示扣背景后的相对强度条形图与导出按钮"
-            />
-            <button
-              type="button"
-              class="zoom-btn"
-              data-lightbox="0"
-              data-i18n-aria-label="zoom.open"
-              aria-label="放大查看图 1"
-            >
-              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6" />
-                <path d="M13.2 13.2 17 17M9 6.5v5M6.5 9h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-              </svg>
-              <span data-i18n="zoom.label">放大</span>
-            </button>
-          </div>
-          <figcaption class="fig-cap">
-            <strong data-i18n="fig1.label">图 1</strong>
-            <span data-i18n="fig1.caption">
-              WispLab WB 工作台实景：导入 6 泳道条带图后自动定位条带框与局部背景框，同步给出相对强度、数值明细与结果图/CSV 导出。
-            </span>
-          </figcaption>
-        </figure>
+          <figure class="hero-figure frame-figure" id="fig-1">
+            <div class="shot-frame">
+              <img
+                src="./img/wb.png"
+                data-img-zh="./img/wb.png"
+                data-img-en="./img/wb-en.png"
+                width="2720"
+                height="1760"
+                data-i18n-alt="fig1.alt"
+                alt="WispLab WB 工作台实景界面：左侧显示 6 条泳道的自动条带框与背景框，右侧展示扣背景后的相对强度条形图与导出按钮"
+              />
+              <button
+                type="button"
+                class="zoom-btn"
+                data-lightbox="0"
+                data-i18n-aria-label="zoom.open"
+                aria-label="放大查看图 1"
+              >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6" />
+                  <path d="M13.2 13.2 17 17M9 6.5v5M6.5 9h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                </svg>
+                <span data-i18n="zoom.label">放大</span>
+              </button>
+            </div>
+            <figcaption class="fig-cap">
+              <strong data-i18n="fig1.label">图 1</strong>
+              <span data-i18n="fig1.caption">
+                WispLab WB 工作台实景：导入 6 泳道条带图后自动定位条带框与局部背景框，同步给出相对强度、数值明细与结果图/CSV 导出。
+              </span>
+            </figcaption>
+          </figure>
+        </div>
       </section>
 
       <!-- SECTION 1: WORKBENCHES & WALKTHROUGH -->
@@ -303,6 +343,9 @@
                   <span data-i18n="wb.single">单条带快速识别</span>
                   <span aria-hidden="true">↗</span>
                 </a>
+                <div class="film-links" hidden>
+                  <button type="button" class="film-link" data-film="blots" aria-haspopup="dialog"><span class="play-icon" aria-hidden="true"></span><span data-i18n="films.review">条带与复核</span><span class="film-length">0:32</span></button>
+                </div>
               </div>
             </article>
 
@@ -345,6 +388,9 @@
               <div class="wb-foot">
                 <span class="mono-host">blotlens.top</span>
                 <span class="wb-cat" data-i18n="blotlens.cat">趋势复核与标注</span>
+                <div class="film-links" hidden>
+                  <button type="button" class="film-link" data-film="blots" aria-haspopup="dialog"><span class="play-icon" aria-hidden="true"></span><span data-i18n="films.review">条带与复核</span><span class="film-length">0:32</span></button>
+                </div>
               </div>
             </article>
 
@@ -386,6 +432,10 @@
               <div class="wb-foot">
                 <span class="mono-host">pathology.wisplab.top</span>
                 <span class="wb-cat" data-i18n="pathology.cat">切片与荧光定量</span>
+                <div class="film-links" hidden>
+                  <button type="button" class="film-link" data-film="tissue" aria-haspopup="dialog"><span class="play-icon" aria-hidden="true"></span><span data-i18n="films.tissue">组织染色</span><span class="film-length">0:32</span></button>
+                  <button type="button" class="film-link" data-film="fluorescence" aria-haspopup="dialog"><span class="play-icon" aria-hidden="true"></span><span data-i18n="films.fluorescence">荧光分析</span><span class="film-length">0:32</span></button>
+                </div>
               </div>
             </article>
 
@@ -427,6 +477,9 @@
               <div class="wb-foot">
                 <span class="mono-host">pcr.wisplab.top</span>
                 <span class="wb-cat" data-i18n="pcr.cat">相对定量与出图</span>
+                <div class="film-links" hidden>
+                  <button type="button" class="film-link" data-film="qpcr" aria-haspopup="dialog"><span class="play-icon" aria-hidden="true"></span><span data-i18n="films.qpcr">qPCR</span><span class="film-length">0:32</span></button>
+                </div>
               </div>
             </article>
           </div>
@@ -753,6 +806,9 @@
             <p class="sec-sub" data-i18n="sec3.sub">
               需要批量跑整批膜图、把定量接进研究脚本，或让 AI 助手直接调用本地引擎时，一条命令即可接入。
             </p>
+            <div class="film-links" hidden>
+              <button type="button" class="film-link" data-film="cli" aria-haspopup="dialog"><span class="play-icon" aria-hidden="true"></span><span data-i18n="films.batch">观看命令行批处理演示</span><span class="film-length">0:32</span></button>
+            </div>
           </header>
 
           <div class="code-grid">
@@ -1254,6 +1310,39 @@ node cli.mjs doctor --strict &amp;&amp; npm link</code></pre>
         </div>
       </div>
     </footer>
+
+    <!-- PRODUCT FILMS -->
+    <dialog class="film-dialog" id="film-dialog" aria-labelledby="film-title">
+      <div class="film-bar">
+        <h2 id="film-title"></h2>
+        <div class="language-switch" role="group" aria-label="选择界面语言" data-i18n-aria-label="language.label">
+          <button type="button" data-language="zh" lang="zh-CN" aria-pressed="true">中文</button>
+          <button type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
+        </div>
+        <button type="button" class="icon-btn" id="film-close" autofocus aria-label="关闭视频" data-i18n-aria-label="films.close">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="m4 4 12 12M16 4 4 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <video id="film-player" aria-labelledby="film-title" controls playsinline preload="none"></video>
+      <div id="film-error" role="alert" hidden>
+        <span data-i18n="films.error">暂时无法播放，请重新加载或下载视频。</span>
+        <button class="btn-mini" id="film-retry" type="button" data-i18n="films.retry">重试</button>
+      </div>
+      <div class="film-queue" role="group" data-i18n-aria-label="films.label" aria-label="产品视频">
+        <button type="button" data-film="overview" data-i18n="films.overview">产品总览</button>
+        <button type="button" data-film="blots" data-i18n="films.blots">条带分析</button>
+        <button type="button" data-film="tissue" data-i18n="films.tissue">组织染色</button>
+        <button type="button" data-film="fluorescence" data-i18n="films.fluorescence">荧光分析</button>
+        <button type="button" data-film="qpcr" data-i18n="films.qpcr">qPCR</button>
+        <button type="button" data-film="cli" data-i18n="films.cli">命令行</button>
+      </div>
+      <div class="film-downloads">
+        <a id="film-save" download><span data-i18n="films.save">下载视频</span> · MP4 ↓</a>
+        <a id="film-subtitles" download><span data-i18n="films.sub">字幕</span> · VTT ↓</a>
+      </div>
+    </dialog>
 
     <!-- LIGHTBOX DIALOG -->
     <dialog class="lightbox" id="lightbox" data-i18n-aria-label="lb.label" aria-label="放大查看截图">

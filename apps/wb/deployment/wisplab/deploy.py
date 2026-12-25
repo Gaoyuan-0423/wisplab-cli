@@ -32,6 +32,7 @@ SITES = {"portal": "wisplab.top", "wb": "wb.wisplab.top",
 OWNER = "wisplab-deploy-v1"
 VERSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
 SHA_RE = re.compile(r"[a-f0-9]{64}\Z")
+PORTAL_FILM = re.compile(r"portal/videos/(?:overview|blots|tissue|fluorescence|qpcr|cli)-(?:zh|en)\.(?:mp4|vtt)\Z")
 STATIC_SUFFIXES = {".html", ".css", ".js", ".mjs", ".wasm", ".json", ".txt",
                    ".md", ".csv", ".tsv", ".rdml", ".xml", ".xlsx", ".zip",
                    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico",
@@ -96,7 +97,7 @@ def file_path(name: str) -> PurePosixPath:
         return path
     if len(path.parts) < 2 or path.parts[0] not in SITES:
         raise DeployError(f"Unexpected archive root: {name!r}")
-    if path.suffix.lower() not in STATIC_SUFFIXES:
+    if path.suffix.lower() not in STATIC_SUFFIXES and not PORTAL_FILM.fullmatch(name):
         raise DeployError(f"Not an approved static file type: {name!r}")
     return path
 

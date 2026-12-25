@@ -1,0 +1,41 @@
+WEBVTT
+
+1
+00:00:00.430 --> 00:00:03.660
+Several files. How do you keep the settings consistent?
+
+2
+00:00:04.000 --> 00:00:06.630
+Start with the WispLab environment check.
+
+3
+00:00:06.960 --> 00:00:10.120
+Preview the input files and verify the columns.
+
+4
+00:00:10.530 --> 00:00:13.680
+Both files use the same reference gene
+
+5
+00:00:13.800 --> 00:00:15.970
+and the same control sample.
+
+6
+00:00:16.380 --> 00:00:19.940
+Run one command to process both files.
+
+7
+00:00:20.340 --> 00:00:23.350
+Save the results locally.
+
+8
+00:00:23.620 --> 00:00:27.310
+Review the output and warnings for each file.
+
+9
+00:00:27.660 --> 00:00:28.910
+WispLab.
+
+10
+00:00:29.060 --> 00:00:31.780
+Use the command line for repeat analyses.

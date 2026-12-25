@@ -75,6 +75,17 @@ class Runner:
 
 
 class DeployTests(unittest.TestCase):
+    def test_video_and_caption_paths_are_limited_to_portal_films(self):
+        for film in ('overview', 'blots', 'tissue', 'fluorescence', 'qpcr', 'cli'):
+            for lang in ('zh', 'en'):
+                for ext in ('mp4', 'vtt'):
+                    name = f'portal/videos/{film}-{lang}.{ext}'
+                    self.assertEqual(deploy.file_path(name).as_posix(), name)
+        for name in ('wb/videos/cli-en.mp4', 'portal/cli-en.mp4', 'portal/videos/../cli-en.mp4',
+                     'portal/videos/cli-fr.vtt', 'portal/videos/extra-en.mp4', 'portal/videos/cli-en.mov'):
+            with self.assertRaises(deploy.DeployError, msg=name):
+                deploy.file_path(name)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name).resolve()

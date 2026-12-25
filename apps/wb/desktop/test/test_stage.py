@@ -15,6 +15,14 @@ spec.loader.exec_module(stage)
 
 
 class ProvenanceTests(unittest.TestCase):
+    def test_offline_portal_omits_website_media(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'portal'
+            files = stage.put_files(stage.DEPLOY / 'portal', target, portal=True)
+            self.assertIn('portal.js', files)
+            self.assertFalse(any(name.startswith('videos/') for name in files))
+            self.assertFalse((target / 'videos').exists())
+
     @unittest.skipIf(os.name == 'nt', 'Creating symlinks requires Windows privileges')
     def test_owned_temporary_root_supports_symlinked_system_temp_parent(self):
         with tempfile.TemporaryDirectory() as tmp:
